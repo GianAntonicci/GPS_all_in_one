@@ -6,6 +6,7 @@
 #include "mount.h"
 #include "msg_history.h"
 #include "scanner_model.h"
+#include "settings_menu.h"
 #include "sos_overlay.h"
 #include "state.h"
 
@@ -34,7 +35,7 @@ struct SettingsView {
   char id[3];
   uint8_t brightness, volume;  // %
   float declination;           // graus (-45.0 .. +45.0)
-  int8_t editing;              // -1 nenhum, 1 = ID, 2 = brilho, 3 = volume, 4 = declinação
+  SettingsItem editing;        // Back = nenhum, Id / Brightness / Volume / Declination
   uint8_t idPos;               // caractere do ID em edição (0/1)
   bool idConflict;
   bool restarting;
@@ -54,7 +55,7 @@ struct SettingsView {
   uint8_t mountMenuIdx;
   bool mountAssistOk;
 };
-// cursor: 0=Voltar, 1=ID, 2=Brilho, 3=Volume, 4=Declinacao, 5=Calibrar bussola, 6=Orientacao IMU, 7=Canal
+// cursor: índice mapeado por settingsItemAt(TFT_HAS_BL != 0, cursor)
 void drawSettings(TFT_eSprite& f, const SettingsView& v, uint8_t cursor);
 
 void drawOverlay(TFT_eSprite& f, Overlay o, const SharedState& s, uint8_t countdownLeft,

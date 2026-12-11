@@ -19,6 +19,7 @@
 #include "oled.h"
 #include "radio_task.h"
 #include "scanner_model.h"
+#include "settings_menu.h"
 #include "sos_overlay.h"
 #include "state.h"
 #include "ui_format.h"
@@ -83,7 +84,7 @@ uint8_t itemCount(Screen s) {
       return (e.mine && e.status == MsgStatus::Failed) ? 2 : 1;
     }
     case Screen::Keyboard: return (uint8_t)(1 + gKeyboard.keyCount());
-    case Screen::Settings: return 8;
+    case Screen::Settings: return settingsItemCount(TFT_HAS_BL != 0);
     default: return 1;  // só "Voltar"
   }
 }
@@ -164,7 +165,9 @@ void onHistoryAdded() {
 void applyBrightness() { displaySetBrightness(gSetView.brightness); }
 
 void saveSettings() {
+#if TFT_HAS_BL
   gSet->brightness = brightnessRawFromPct(gSetView.brightness);
+#endif
   gSet->volume = gSetView.volume;
   gSet->magDeclination = gSetView.declination;
   gSet->imuMount = gSetView.imuMount;
@@ -277,13 +280,13 @@ void onSettingsInput(int8_t d, Gesture g, uint32_t now) {
     }
     return;
   }
-  if (v.editing == 1) {
+  if (v.editing == SettingsItem::Id) {
     if (d) v.id[v.idPos] = nextIdChar(v.id[v.idPos], d);
     if (g == Gesture::Click) {
       if (v.idPos == 0) {
         v.idPos = 1;
       } else {
-        v.editing = -1;
+        v.editing = SettingsItem::Back;
         if (strcmp(v.id, gSet->id) != 0) {
           memcpy(gSet->id, v.id, sizeof gSet->id);
           saveSettings();
@@ -296,26 +299,27 @@ void onSettingsInput(int8_t d, Gesture g, uint32_t now) {
     gDirty = true;
     return;
   }
-  if (v.editing == 2 || v.editing == 3) {
-    uint8_t& val = v.editing == 2 ? v.brightness : v.volume;
+  if (v.editing == SettingsItem::Brightness || v.editing == SettingsItem::Volume) {
+    const bool isBri = (v.editing == SettingsItem::Brightness);
+    uint8_t& val = isBri ? v.brightness : v.volume;
     int nv = (int)val + d * 10;
-    int lo = v.editing == 2 ? 10 : 0;
+    int lo = isBri ? 10 : 0;
     if (nv < lo) nv = lo;
     if (nv > 100) nv = 100;
     val = (uint8_t)nv;
-    if (v.editing == 2) applyBrightness();
-    if (v.editing == 3 && d) {
+    if (isBri) applyBrightness();
+    if (!isBri && d) {
       audioSetVolume(v.volume);
       audioPlay(Pattern::Click);  // prévia no volume novo
     }
     if (g == Gesture::Click) {
-      v.editing = -1;
+      v.editing = SettingsItem::Back;
       saveSettings();
     }
     gDirty = true;
     return;
   }
-  if (v.editing == 4) {
+  if (v.editing == SettingsItem::Declination) {
     if (d) {
       v.declination += d * 0.5f;
       if (v.declination < -45.0f) v.declination = -45.0f;
@@ -323,7 +327,7 @@ void onSettingsInput(int8_t d, Gesture g, uint32_t now) {
       imuSetDeclination(v.declination);
     }
     if (g == Gesture::Click) {
-      v.editing = -1;
+      v.editing = SettingsItem::Back;
       saveSettings();
     }
     gDirty = true;
@@ -331,17 +335,17 @@ void onSettingsInput(int8_t d, Gesture g, uint32_t now) {
   }
   if (d) gCursor.move(d);
   if (g == Gesture::Click) {
-    switch (gCursor.index()) {
-      case 0: pop(); return;
-      case 1:
-        v.editing = 1;
+    switch (settingsItemAt(TFT_HAS_BL != 0, gCursor.index())) {
+      case SettingsItem::Back: pop(); return;
+      case SettingsItem::Id:
+        v.editing = SettingsItem::Id;
         v.idPos = 0;
         if (!v.id[1]) v.id[1] = 'A';
         break;
-      case 2: v.editing = 2; break;
-      case 3: v.editing = 3; break;
-      case 4: v.editing = 4; break;
-      case 5:
+      case SettingsItem::Brightness: v.editing = SettingsItem::Brightness; break;
+      case SettingsItem::Volume: v.editing = SettingsItem::Volume; break;
+      case SettingsItem::Declination: v.editing = SettingsItem::Declination; break;
+      case SettingsItem::CompassCal:
         if (imuStartCompassCal()) {
           v.calibrating = true;
           v.calDone = false;
@@ -352,11 +356,11 @@ void onSettingsInput(int8_t d, Gesture g, uint32_t now) {
           banner("Bussola indisponivel", now, 2000);
         }
         break;
-      case 6:
+      case SettingsItem::ImuMount:
         v.mountMode = 1;
         v.mountMenuIdx = 0;
         break;
-      default: break;  // canal: só leitura
+      case SettingsItem::Channel: break;  // canal: só leitura
     }
   }
   gDirty = true;
@@ -403,7 +407,7 @@ void onScreenInput(int8_t d, Gesture g, uint32_t now) {
         gSetView.volume = (uint8_t)((gSet->volume + 5) / 10 * 10);
         gSetView.declination = gSet->magDeclination;
         gSetView.imuMount = gSet->imuMount;
-        gSetView.editing = -1;
+        gSetView.editing = SettingsItem::Back;
         gSetView.restarting = false;
         gSetView.calibrating = false;
         gSetView.calDone = false;
