@@ -11,10 +11,15 @@
 #define PIN_SPI_MOSI  11
 #define PIN_SPI_MISO  13
 
-// ---- TFT ST7789 240x320 (RST ligado ao EN) ----
+// ---- TFT ST7789 240x320 (RST ligado ao RST/EN) ----
 #define PIN_TFT_CS    10
 #define PIN_TFT_DC    9
+#ifndef TFT_HAS_BL
+#define TFT_HAS_BL    0       // 0 = sem pino BL (usa DISPOFF/SLPIN); 1 = PWM no GPIO 14
+#endif
+#if TFT_HAS_BL
 #define PIN_TFT_BL    14
+#endif
 
 // ---- SD e CC1101 ----
 #define PIN_SD_CS     21

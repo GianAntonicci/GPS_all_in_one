@@ -161,7 +161,7 @@ void onHistoryAdded() {
   if (gCursor.index() >= 2 + ui::kQuickCount) gCursor.move(1);
 }
 
-void applyBrightness(bool on) { displaySetBrightness(on ? gSetView.brightness : 0); }
+void applyBrightness() { displaySetBrightness(gSetView.brightness); }
 
 void saveSettings() {
   gSet->brightness = brightnessRawFromPct(gSetView.brightness);
@@ -303,7 +303,7 @@ void onSettingsInput(int8_t d, Gesture g, uint32_t now) {
     if (nv < lo) nv = lo;
     if (nv > 100) nv = 100;
     val = (uint8_t)nv;
-    if (v.editing == 2) applyBrightness(true);
+    if (v.editing == 2) applyBrightness();
     if (v.editing == 3 && d) {
       audioSetVolume(v.volume);
       audioPlay(Pattern::Click);  // prévia no volume novo
@@ -586,7 +586,7 @@ void uiTask(void*) {
   inputBegin();
   audioBegin(gSet->volume);
   gSetView.brightness = brightnessPctFromRaw(gSet->brightness);
-  applyBrightness(true);
+  applyBrightness();
   uint32_t lastFrame = 0, lastOled = 0, lastRefresh = 0;
   bool blink = false;
   bool restartPending = false;
@@ -666,13 +666,14 @@ void uiTask(void*) {
     gWake.tick(now, gOverlay.active());
     bool on = gWake.screenOn();
     if (on != gScreenWasOn) {
-      applyBrightness(on);
+      displaySetPower(on, now);
       gScreenWasOn = on;
       stateLock();
       state().tftOn = on;
       stateUnlock();
       gDirty = true;
     }
+    if (displayTick(now)) gDirty = true;
 
     // Scanner CC1101 (somente RX): varre em lotes pequenos e dorme fora da tela/com SOS.
     const bool scanNow = (top() == Screen::Scanner) && on && !gOverlay.active() && cc1101Ok();
@@ -713,7 +714,7 @@ void uiTask(void*) {
       gDirty = true;
       lastRefresh = now;
     }
-    if (on && gDirty && now - lastFrame >= kMinFrameMs) {
+    if (on && displayIsAwake() && gDirty && now - lastFrame >= kMinFrameMs) {
       draw(s, now);
       gDirty = false;
       lastFrame = now;
