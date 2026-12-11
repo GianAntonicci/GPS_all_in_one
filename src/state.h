@@ -5,6 +5,7 @@
 #include "compass.h"
 #include "gps_logic.h"
 #include "mount.h"
+#include "time_logic.h"
 
 struct SharedState {
   bool loraOk = false;
@@ -31,8 +32,13 @@ struct SharedState {
   double courseDeg = 0;     // rumo vindo do GPS (gps.course)
   bool courseKnown = false, courseStale = true;
   bool timeValid = false;
+  TimeSource timeSource = TimeSource::None;
   DateTime localTime{};     // UTC-3
-  DateTime utcTime{};       // hora do GPS em UTC (GPX)
+  DateTime utcTime{};       // hora em UTC (GPX)
+
+  // ---- RTC DS3231 (0x68) ----
+  bool rtcOk = false;
+  bool rtcLostPower = false;
 
   // ---- Rumo unificado (GPS em movimento >= 1,5 km/h; bússola calibrada parado/sem fix) ----
   double headingDeg = 0;

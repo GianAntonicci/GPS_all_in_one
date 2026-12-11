@@ -156,6 +156,33 @@ void test_scale_bar_picks_round_length() {
   TEST_ASSERT_EQUAL_UINT32(5, m);
 }
 
+void test_portrait_240x320_visible_and_edge_arrow() {
+  TileRef t[9];
+  // 240x320 centrado em (384, 384) cruza 3 linhas (y=0,1,2) e 1 coluna (x=1)
+  uint8_t n = visibleTiles({384, 384}, 2, 240, 320, t, 9);
+  TEST_ASSERT_EQUAL_UINT8(3, n);
+  TEST_ASSERT_TRUE(hasTile(t, n, 1, 0) && hasTile(t, n, 1, 1) && hasTile(t, n, 1, 2));
+
+  ScreenPt center = toScreen({500, 600}, {500, 600}, 240, 320);
+  TEST_ASSERT_EQUAL_INT32(120, center.x);
+  TEST_ASSERT_EQUAL_INT32(160, center.y);
+
+  EdgeArrow up = edgeArrow({120, -500}, 240, 320, 14);
+  TEST_ASSERT_EQUAL_INT16(120, up.x);
+  TEST_ASSERT_EQUAL_INT16(14, up.y);
+  TEST_ASSERT_DOUBLE_WITHIN(0.01, 0.0, up.angleDeg);
+
+  EdgeArrow right = edgeArrow({2000, 160}, 240, 320, 14);
+  TEST_ASSERT_EQUAL_INT16(225, right.x);
+  TEST_ASSERT_EQUAL_INT16(160, right.y);
+  TEST_ASSERT_DOUBLE_WITHIN(0.01, 90.0, right.angleDeg);
+
+  EdgeArrow down = edgeArrow({120, 2000}, 240, 320, 14);
+  TEST_ASSERT_EQUAL_INT16(120, down.x);
+  TEST_ASSERT_EQUAL_INT16(305, down.y);
+  TEST_ASSERT_DOUBLE_WITHIN(0.01, 180.0, down.angleDeg);
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_pixel_origin);
@@ -175,5 +202,6 @@ int main() {
   RUN_TEST(test_zoom_initial_and_step);
   RUN_TEST(test_pixel_to_latlon_roundtrip);
   RUN_TEST(test_scale_bar_picks_round_length);
+  RUN_TEST(test_portrait_240x320_visible_and_edge_arrow);
   return UNITY_END();
 }

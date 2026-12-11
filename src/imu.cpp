@@ -7,6 +7,7 @@
 #include "bme.h"
 #include "config.h"
 #include "i2c_bus.h"
+#include "rtc.h"
 #include "state.h"
 #include "ui.h"
 
@@ -101,8 +102,21 @@ bool tryInitIcm(bool ad0Val, uint8_t addr) {
 }
 
 bool configureIcm() {
-  if (tryInitIcm(false, I2C_ADDR_ICM_PRIMARY)) return true;
+  const uint8_t preferred = rtcResolvedIcmAddr();
+  if (preferred == I2C_ADDR_ICM_ALT) {
+    return tryInitIcm(true, I2C_ADDR_ICM_ALT);
+  }
+  if (preferred == I2C_ADDR_ICM_PRIMARY) {
+    return tryInitIcm(false, I2C_ADDR_ICM_PRIMARY);
+  }
+  // Sem endereço confirmado no boot: nunca tentar 0x68 se o DS3231 está usando 0x68.
+  if (rtcUsesAddr68()) {
+    if (tryInitIcm(true, I2C_ADDR_ICM_ALT)) return true;
+    LOGW("IMU: ICM-20948 ausente em 0x69 (0x68 ocupado pelo DS3231; ligue AD0 do ICM em 3V3)");
+    return false;
+  }
   if (tryInitIcm(true, I2C_ADDR_ICM_ALT)) return true;
+  if (tryInitIcm(false, I2C_ADDR_ICM_PRIMARY)) return true;
   return false;
 }
 

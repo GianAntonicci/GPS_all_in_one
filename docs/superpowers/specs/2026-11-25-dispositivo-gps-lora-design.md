@@ -36,8 +36,8 @@ Bateria importa: gastar o mínimo enquanto ligados, e zero enquanto guardados.
 ## Restrições
 
 - ESP32-S3-DevKitC-1 N16R8 (16 MB flash QIO, 8 MB PSRAM OPI).
-- TFT 2,0" **ST7789 240x320**, SPI, **sem touch e sem pino BL** (`ST7789_DRIVER`,
-  `TFT_WIDTH=240`, `TFT_HEIGHT=320`, `-DUSE_FSPI_PORT=1`, `-DTFT_HAS_BL=0`). Backlight ligado direto no VCC; sleep/wake via `DISPOFF`/`SLPIN` e `SLPOUT`+120 ms+`DISPON`. OLED SSD1306 128x32 I2C.
+- TFT 2,0" **ST7789 240x320** em modo **retrato** (`TFT_ROTATION=0` padrão, `2` se invertido), SPI, **sem touch e sem pino BL** (`ST7789_DRIVER`,
+  `TFT_WIDTH=240`, `TFT_HEIGHT=320`, `-DUSE_FSPI_PORT=1`, `-DTFT_HAS_BL=0`, `-DTFT_ROTATION=0`). Backlight ligado direto no VCC; sleep/wake via `DISPOFF`/`SLPIN` e `SLPOUT`+120 ms+`DISPON`. OLED SSD1306 128x32 I2C.
 - **Hardware ainda não montado.** Toda lógica testável sem hardware
   (protocolo, checksum, haversine/bearing, conversão lat/lon→tile, parser de
   configuração) fica em módulos puros testados no host (`pio test -e native`).
@@ -61,7 +61,7 @@ Bateria importa: gastar o mínimo enquanto ligados, e zero enquanto guardados.
 | TFT RST | ligado ao RST/EN da placa (`TFT_RST=-1`) |
 | SD CS | 21 |
 | CC1101 CSN | 47 (E07-M1101D 433 MHz via adaptador HW-200 em 3,3 V; `CE`/`IRQ` sem ligação) |
-| I2C SDA / SCL | 8 / 18 (OLED 0x3C, ICM-20948 0x68/0x69, BME280 0x76/0x77) |
+| I2C SDA / SCL | 8 / 18 (OLED 0x3C, DS3231 0x68, ICM-20948 0x69 c/ AD0=3V3, BME280 0x76/0x77) |
 | ICM-20948 INT | 7 |
 | GPS RX / TX (lado ESP) | 44 / 43 — `Serial1`, 9600 |
 | LoRa RX / TX / M0 / M1 / AUX (lado ESP) | 40 / 39 / 41 / 42 / 2 — `Serial2` |
@@ -188,12 +188,20 @@ hardware).
   Com Li-ion 1S é preciso um boost de 5 V para o módulo, senão o alcance
   cai. Prever capacitores de 100 µF + 0,1 µF junto ao VCC.
 
-### GPS
+### GPS e RTC (DS3231)
 
 TinyGPSPlus em `Serial1` 9600. Estado: lat, lon, alt, velocidade,
 satélites, fix, hora UTC → exibida em UTC-3. Rumo: `gps.course` quando
 velocidade > 2 km/h; senão mantém último rumo com flag "antigo".
 POS automático a cada 30 s somente com fix válido.
+
+**RTC DS3231 mini (`0x68`):** lido no boot (sob `i2cLock()`) para fornecer
+hora UTC imediata ao OLED, UI e nomes de arquivo GPX antes do fix GPS. Com
+o DS3231 presente em `0x68`, o pino `AD0` do ICM-20948 deve ficar em `3V3`
+(`0x69`). Fonte de hora centralizada (`timeNow()`) com prioridade
+**GPS > RTC > inválida**; sincroniza o RTC a partir do GPS no máximo 1×/hora
+ou se a diferença for > 2 s (ou se `lostPower`). O aparelho funciona normalmente
+sem RTC.
 
 ### UI
 
@@ -222,7 +230,7 @@ Hora local, bateria %, satélites, barra de sinal LoRa (RSSI ou idade do
 
 Tiles `/tiles/{z}/{x}/{y}.jpg` (256x256, slippy map OSM, JPEG baseline;
 preparados por `tools/prepare_tiles.py`). Centro na minha posição; desenha
-os tiles que cobrem o viewport 320x240 em paisagem (até 3x2 tiles). A trilha
+os tiles que cobrem o viewport 240x320 em retrato (até 2x3 tiles). A trilha
 da sessão atual é desenhada como linha sobre o mapa.
 Cache LRU em PSRAM de tiles decodificados (RGB565, 128 KB cada; ~24 tiles
 = 3 MB). Marca minha posição e a do amigo (se fora da tela, seta na

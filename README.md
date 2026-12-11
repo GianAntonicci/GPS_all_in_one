@@ -10,15 +10,17 @@ Firmware completo em **PlatformIO (Arduino / FreeRTOS)** para um par de disposit
   - Configurado automaticamente pelo firmware a cada boot (`AT+LEVEL0` — SF11, BW 125 kHz, CR 4/8, 22 dBm, canal fixo de fábrica `0x47` = **921,15 MHz**, RSSI anexado).
   - Protocolo ASCII compacto com checksum XOR (`$TIPO,ID,SEQ,...*CK\n`), deduplicação, ACK e reenvio automático (`MSG`, `POS`, `PING`, `ACK`). Pacotes desconhecidos são ignorados sem travar e registrados como aviso.
   - Posição automática (`POS`) a cada 30 s quando há fix GPS.
-- **Interface e Navegação (TFT 2,0" ST7789 + OLED 128×32 + Encoder):**
-  - **Amigo:** distância (Haversine), seta direcional relativa ao seu rumo (usa `gps.course` em movimento ≥ 1,5 km/h e bússola calibrada parado/sem fix, sem aviso de "rumo antigo"; mantém fallback com "rumo antigo" se a bússola não estiver calibrada), RSSI e idade do último contato.
-  - **Mensagens:** 6 mensagens rápidas pré-definidas, teclado na tela pelo encoder e histórico com status de entrega (pendente / entregue / falhou + reenvio).
-  - **Mapa offline:** tiles 256×256 do cartão microSD (`/tiles/{z}/{x}/{y}.jpg`) com cache LRU em PSRAM (~24 tiles), sua posição (seta orientada pelo rumo unificado), posição do amigo (ou seta na borda se fora da tela), linha da trilha da sessão e zoom pelo encoder.
-  - **GPS:** coordenadas, altitude barométrica calibrada pelo GPS (com fallback para altitude GPS), velocidade, satélites, HDOP, temperatura, umidade, pressão com seta de tendência (`↑ / → / ↓`) e alerta de queda rápida (`> 2 hPa` em 3 h), hora local (UTC-3) e estado da gravação GPX.
-  - **Scanner CC1101 (somente RX):** espectro de 60 barras + peak-hold nas faixas **433**, **868** e **915 MHz** (abre por padrão na faixa de `CC1101_BAND_MHZ`, padrão `433` para o E07-M1101D 433 MHz, exibindo aviso discreto nas demais faixas); entra em sleep (`SIDLE` + `SPWD`) fora da tela.
-  - **Configurações:** ID do aparelho (2 caracteres), brilho do TFT (exibido apenas com `TFT_HAS_BL=1`), volume, declinação magnética (padrão `-21,5°` para São Paulo), modo **Calibrar bússola** (girar em 8 por ~20 s) e **Orientação da IMU** (preset manual entre 24 rotações ou modo assistido em 2 passos), salvos na NVS; canal LoRa exibido apenas para leitura.
-  - **OLED sempre ligado:** hora local, bateria %, satélites, barra de sinal/idade do amigo, ícone de mensagem nova e avisos de enlace (`LORA ERRO`, `ID REPETIDO`).
+- **Interface e Navegação (TFT 2,0" ST7789 retrato 240×320 + OLED 128×32 + Encoder):**
+  - **Menu:** lista vertical de 6 itens grandes com ícones à esquerda.
+  - **Amigo:** seta direcional grande centralizada em cima (usa `gps.course` em movimento ≥ 1,5 km/h e bússola calibrada parado/sem fix, sem aviso de "rumo antigo"; mantém fallback com "rumo antigo" se a bússola não estiver calibrada), distância em destaque, RSSI com barras, idades de contato/posição e bateria do amigo embaixo.
+  - **Mensagens:** 6 mensagens rápidas pré-definidas, teclado na tela em grade **7×7** adaptado a 240 px de largura e histórico vertical rolável (9 linhas visíveis) com status de entrega (pendente / entregue / falhou + reenvio).
+  - **Mapa offline:** tiles 256×256 do cartão microSD (`/tiles/{z}/{x}/{y}.jpg`) centrados em **240×320** com cache LRU em PSRAM (~24 tiles), sua posição (seta orientada pelo rumo unificado), posição do amigo (ou seta na borda se fora da tela), linha da trilha da sessão e zoom pelo encoder.
+  - **GPS:** lista vertical com Fix/satélites/HDOP, coordenadas, altitude barométrica calibrada pelo GPS (com fallback para altitude GPS), velocidade, rumo, temperatura, umidade, pressão com seta de tendência (`↑ / → / ↓`) e alerta de queda rápida (`> 2 hPa` em 3 h), data/hora local (UTC-3) com **fonte da hora (`GPS`/`RTC`)**, bateria e estado da gravação GPX.
+  - **Scanner CC1101 (somente RX):** espectro horizontal de 60 barras (`4 px` por barra = 240 px) + peak-hold nas faixas **433**, **868** e **915 MHz** (abre por padrão na faixa de `CC1101_BAND_MHZ`, padrão `433` para o E07-M1101D 433 MHz, exibindo aviso discreto nas demais faixas); entra em sleep (`SIDLE` + `SPWD`) fora da tela.
+  - **Configurações:** lista vertical com ID do aparelho (2 caracteres), brilho do TFT (exibido apenas com `TFT_HAS_BL=1`), volume, declinação magnética (padrão `-21,5°` para São Paulo), modo **Calibrar bússola** (girar em 8 por ~20 s) e **Orientação da IMU** (preset manual entre 24 rotações ou modo assistido em 2 passos), salvos na NVS; canal LoRa exibido apenas para leitura.
+  - **OLED sempre ligado:** hora local (disponível já no boot via RTC DS3231), bateria %, satélites, barra de sinal/idade do amigo, ícone de mensagem nova e avisos de enlace (`LORA ERRO`, `ID REPETIDO`).
   - **Economia de energia:** TFT apaga após 30 s sem interação (`DISPOFF` + `SLPIN` com `TFT_HAS_BL=0`, ou PWM 0 no GPIO 14 com `TFT_HAS_BL=1`) e acorda por encoder, movimento (IMU) ou mensagem recebida.
+- **Relógio em Tempo Real (RTC DS3231 mini, sem EEPROM):** mantém a hora em UTC mesmo com o aparelho desligado (`0x68`). No boot, fornece hora imediata para OLED, UI e nomes de arquivo GPX antes do fix GPS; quando há fix GPS válido, sincroniza automaticamente no máximo 1×/hora ou se a diferença ultrapassar 2 s. Fonte de hora centralizada com prioridade **GPS > RTC > inválida** (se ausente ou sem bateria, o aparelho funciona normalmente aguardando o GPS).
 - **Trilha GPX (`/tracks/AAAAMMDD_HHMMSS.gpx`):** grava ponto a cada 10 s ou 20 m com flush e fechamento válido de XML a cada ponto (resiste a corte abrupto de energia).
 - **Áudio I2S (MAX98357A):** tons gerados em software com rampa anti-estalo para clique, toque longo e mensagem recebida; todos os sons respeitam o volume configurado (`0` = mudo).
 - **IMU 9DoF (ICM-20948) + Barômetro (BME280):** autodetecção I2C com scan no boot (cada sensor ausente é tolerado e exibe `"--"`). O ICM-20948 acorda o TFT por movimento (WoM no GPIO 7) e fornece bússola com compensação de inclinação (AK09916). O BME280 mede temperatura, umidade, pressão (tendência de 3 h) e altitude barométrica a cada 5 s.
@@ -35,7 +37,8 @@ Firmware completo em **PlatformIO (Arduino / FreeRTOS)** para um par de disposit
 | Display de status | OLED **SSD1306** 128×32 I2C (`0x3C`) |
 | Rádio LoRa | **DX-LR22-900T22D** (UART transparente, 915 MHz, 22 dBm) |
 | GPS | **NEO-6M** (UART 9600 bps) |
-| IMU / Bússola | **ICM-20948** 9DoF I2C (`0x68` ou `0x69`, autodetectado) com pino INT |
+| IMU / Bússola | **ICM-20948** 9DoF I2C (`0x69` com `AD0` em `3V3` quando o RTC DS3231 está presente; ou `0x68` sem RTC) com pino INT |
+| RTC | **DS3231 mini** (sem EEPROM) I2C (`0x68` fixo) com bateria backup |
 | Barômetro / Clima | **BME280** I2C (`0x76` ou `0x77`, autodetectado) |
 | Áudio | Amplificador I2S **MAX98357A** + alto-falante (pino `SD` ligado a `VIN`) |
 | Scanner RF | **CC1101 Ebyte E07-M1101D V2.0 (433 MHz)** + adaptador **HW-200** alimentado em **3,3 V** (o regulador AMS1117 do adaptador precisa de 5 V; em 3,3 V o pino VCC passa direto e funciona; somente RX) |
@@ -55,7 +58,7 @@ Definida em [src/config.h](src/config.h):
 | TFT `CS` / `DC` / `BL` | `10` / `9` / `14` *(livre se `TFT_HAS_BL=0`)* | `TFT_RST` ligado ao `RST/EN` da placa (`TFT_RST=-1`); com `TFT_HAS_BL=0` (padrão) o GPIO `14` fica livre e o display usa `DISPOFF`/`SLPIN` |
 | microSD `CS` | `21` | Compartilha FSPI sob mutex `spiLock()` |
 | CC1101 `CSN` | `47` | Compartilha FSPI via adaptador HW-200; somente RX (`CE`/`IRQ` sem ligação) |
-| I2C `SDA` / `SCL` | `8` / `18` | Compartilhado (OLED `0x3C`, ICM-20948 `0x68/0x69`, BME280 `0x76/0x77`) sob `i2cLock()` |
+| I2C `SDA` / `SCL` | `8` / `18` | Compartilhado (OLED `0x3C`, DS3231 `0x68`, ICM-20948 `0x69` c/ `AD0=3V3`, BME280 `0x76/0x77`) sob `i2cLock()` |
 | ICM-20948 `INT` | `7` | Interrupção Wake-on-Motion (ativo alto, latched) |
 | GPS `RX` / `TX` (lado ESP) | `44` / `43` | `Serial1`, 9600 bps |
 | LoRa `RX` / `TX` (lado ESP) | `40` / `39` | `Serial2`, 9600 bps |
@@ -96,9 +99,10 @@ O firmware separa **lógica pura testável no host** (`lib/`, sem dependência d
 ├── src/                    # Tasks FreeRTOS, drivers de hardware e telas
 │   ├── main.cpp            # Inicialização de state, spi_bus, i2c_bus, NVS e tasks
 │   ├── config.h            # Pinagem, constantes e macros LOGD/LOGI/LOGW/LOGE
-│   ├── radio_task.*        # Core 0: GPS, LoRa, protocolo, POS e bateria
+│   ├── radio_task.*        # Core 0: GPS, RTC poll, LoRa, protocolo, POS e bateria
+│   ├── rtc.*, rtc_hw.*     # Driver DS3231 (RTClib), arbitragem 0x68/0x69 e timeNow()
 │   ├── sd_task.*           # Core 0: gravação GPX no SD e trilha em PSRAM
-│   ├── ui.*, ui_screens.*  # Core 1: encoder, TFT, OLED, mapa, scanner e banners
+│   ├── ui.*, ui_screens.*  # Core 1: encoder, TFT 240x320, OLED, mapa, scanner e banners
 │   ├── audio.*             # Core 1: síntese I2S e fila de padrões sonoros
 │   ├── imu.*, bme.*        # Core 1: ICM-20948 (WoM, bússola) e BME280 (a cada 5 s)
 │   ├── cc1101.*            # Driver mínimo somente-RX do CC1101 no SPI compartilhado
@@ -107,15 +111,16 @@ O firmware separa **lógica pura testável no host** (`lib/`, sem dependência d
 ├── lib/                    # Módulos puros (C++17, sem Arduino)
 │   ├── protocol/           # protocol (incl. baroAlt opcional no POS), framer, lora_at, lora_link
 │   ├── geo/                # Haversine, bearing, conversão UTC-3, rumo
+│   ├── time/               # Prioridade de hora (GPS > RTC), RtcSyncPolicy e arbitragem 0x68/0x69
 │   ├── power/              # Curva de bateria Li-ion
-│   ├── ui_logic/           # Navegação, teclado, histórico, energia/timeout de tela, OLED
+│   ├── ui_logic/           # Navegação, teclado 7x7, histórico, energia/timeout de tela, OLED
 │   ├── map/                # Projeção slippy map, seta de borda, cache LRU
 │   ├── track/              # Política de pontos, buffer de trilha, GPX, sonda SD
 │   ├── audio/              # ToneSequencer (prioridades/volume) e AudioCues
 │   ├── imu/                # Bússola (tilt/cal/rumo) e mount (24 orientações + assistido)
 │   ├── env/                # BaroAltimeter (calibração GPS + EMA) e PressureHistory (3 h)
 │   └── scanner/            # Frequência 26 MHz, RSSI dBm e ScannerModel
-├── test/                   # 24 suítes Unity (221 testes rodando no PC)
+├── test/                   # 25 suítes Unity (228 testes rodando no PC)
 ├── tools/                  # Script Python para converter tiles de mapa (JPEG baseline)
 └── docs/                   # Guia de mapas offline, specs de design e planos
 ```
@@ -153,7 +158,7 @@ cd GPS_all_in_one
 pio test -e native
 ```
 
-Executa todas as 24 suítes (`221` testes) validando protocolo LoRa, GPS, bateria, UI, energia do display, mapa, GPX, áudio, bússola, orientação da IMU, barômetro e scanner.
+Executa todas as 25 suítes (`228` testes) validando protocolo LoRa, GPS, RTC/fonte de hora, bateria, UI, energia do display, mapa, GPX, áudio, bússola, orientação da IMU, barômetro e scanner.
 
 ### 4. Compilar o firmware para o ESP32-S3
 
@@ -173,6 +178,7 @@ pio device monitor -b 115200
 > **Dicas de build (`platformio.ini` e `src/config.h`):**
 > - `-DUSE_FSPI_PORT=1` em [platformio.ini](platformio.ini) é **obrigatório no ESP32-S3** para que o `TFT_eSPI` use o periférico FSPI correto (corrige crash `StoreProhibited` em `TFT_eSPI::begin_tft_write`).
 > - `TFT_HAS_BL` (padrão `0` em [platformio.ini](platformio.ini) / [src/config.h](src/config.h)): com `0`, não usa LEDC nem toca no GPIO 14, oculta "Brilho" em Configurações e apaga/acorda o ST7789 por `DISPOFF`/`SLPIN` e `SLPOUT` + 120 ms + `DISPON`. Troque para `-DTFT_HAS_BL=1` (e adicione `-DTFT_BL=14 -DTFT_BACKLIGHT_ON=HIGH`) se usar um TFT com pino BL ligado ao GPIO 14.
+> - `TFT_ROTATION` (padrão `0` em [platformio.ini](platformio.ini) / [src/config.h](src/config.h)): orientação retrato `240×320` do ST7789; troque para `-DTFT_ROTATION=2` se o display ficar de cabeça para baixo na montagem física.
 > - `CC1101_BAND_MHZ` (padrão `433` em [src/config.h](src/config.h)): define a faixa inicial do Scanner e a faixa otimizada do módulo RF (`433`, `868` ou `915`). Nas outras faixas, a tela exibe aviso de sensibilidade reduzida.
 > - `LORA_CHANNEL_HEX` em [src/config.h](src/config.h) define o canal LoRa fixo de fábrica (`"47"` = 921,15 MHz). **Os dois aparelhos precisam ser gravados com o mesmo valor.**
 > - Para desativar logs de debug em produção, troque `-DDEBUG_LOG=1` por `-DDEBUG_LOG=0` em [platformio.ini](platformio.ini).
@@ -247,8 +253,8 @@ Com `-DDEBUG_LOG=1`, você pode operar e inspecionar o aparelho pelo monitor ser
 
 | Comando | Ação |
 |---|---|
-| `status` | Exibe estado de `lora`, `imu` (e endereço), `mag`, `bme` (e endereço), `cc1101`, último contato, RSSI e distância/rumo até o amigo |
-| `sensors` | Exibe detalhes do ICM-20948 (orientação, bússola, calibração, declinação), BME280 (temp, umidade, pressão, tendência 3 h, altitude barométrica) e rumo atual + fonte |
+| `status` | Exibe estado de `lora`, `rtc`, fonte de `hora`, `imu` (e endereço), `mag`, `bme` (e endereço), `cc1101`, último contato, RSSI e distância/rumo até o amigo |
+| `sensors` | Exibe detalhes do DS3231 RTC e fonte de hora, ICM-20948 (orientação, bússola, calibração, declinação), BME280 (temp, umidade, pressão, tendência 3 h, altitude barométrica) e rumo atual + fonte |
 | `imu axes` | Mostra a orientação atual e, a 1 Hz (até apertar Enter), aceleração remapeada `(ax, ay, az)` em `g` e rumo para conferir a montagem |
 | `gps` | Exibe fix, satélites, coordenadas, altitude, velocidade, rumo, hora UTC-3 e bateria |
 | `ping` | Envia um `PING` ao outro aparelho |
@@ -261,9 +267,9 @@ Com `-DDEBUG_LOG=1`, você pode operar e inspecionar o aparelho pelo monitor ser
 
 Como o firmware foi desenvolvido e validado com testes nativos antes da montagem física, siga esta ordem ao ligar o hardware pela primeira vez:
 
-1. **Boot & Serial:** conecte o USB, verifique o scan I2C no boot (esperados `0x3C`, `0x68/0x69`, `0x76/0x77`) e rode `status` e `sensors` — confira `lora=ok`, `imu=ok`, `bme=ok`, `cc1101=ok` e leitura de bateria (`gps`). Teste também desconectar ICM ou BME para confirmar que o aparelho continua funcionando mostrando `"--"`.
+1. **Boot & Serial:** conecte o USB, verifique o scan I2C no boot (esperados `0x3C` OLED, `0x68` DS3231, `0x69` ICM-20948 com `AD0` em `3V3`, `0x76/0x77` BME280) e rode `status` e `sensors` — confira `lora=ok`, `rtc=ok`, `hora=RTC` (antes do fix GPS), `imu=ok(0x69)`, `bme=ok`, `cc1101=ok` e leitura de bateria (`gps`). Desligue a alimentação por alguns minutos e ligue novamente para confirmar que o DS3231 mantém a hora e que o OLED exibe o relógio imediatamente no boot.
 2. **LoRa (2 aparelhos):** teste `ping`, `msg ola` e `pos` pelo serial; confirme que o `AT+DRSSI1` traz o RSSI e que a tensão no VCC do DX-LR22 se mantém ≥ 5 V durante TX.
-3. **Display, OLED e Encoder:** confirme orientação/cores do ST7789, leitura do OLED `0x3C`, direção do giro do encoder, clique curto e toque longo (≥ 2 s volta ao menu principal).
+3. **Display (retrato 240×320), OLED e Encoder:** confirme orientação retrato do ST7789 (ajuste `TFT_ROTATION=2` se ficar de cabeça para baixo), confira todas as telas (Menu vertical, Amigo, Mensagens + teclado 7×7, Mapa, GPS com fonte da hora, Scanner horizontal, Configurações), leitura do OLED `0x3C`, giro do encoder, clique curto e toque longo (≥ 2 s volta ao menu principal).
 4. **Áudio I2S:** teste clique em Configurações e recebimento de mensagem (volume `0` deve silenciar todos os sons; volume > 0 deve tocar limpo, sem estalos).
 5. **Mapa e microSD:** insira o cartão FAT32 com `/tiles/`, abra **Mapa**, teste zoom, remova/reinsira o cartão e confira a gravação de `/tracks/*.gpx` após obter fix GPS ao ar livre.
 6. **IMU e Bússola (ICM-20948):** execute **Configurações → Calibrar bússola** girando em 8 por 20 s, confirme que a seta na tela **Amigo** gira em tempo real parado (sem aviso "rumo antigo") e verifique o rumo com `sensors`. Aguarde o TFT apagar (30 s) e mexa o aparelho (deve acordar via WoM no GPIO 7). Ajuste `kWomThreshold` se necessário.

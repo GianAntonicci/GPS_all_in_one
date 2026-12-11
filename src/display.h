@@ -1,9 +1,9 @@
 #pragma once
-// TFT ST7789 em paisagem (320x240) com quadro inteiro em PSRAM.
+// TFT ST7789 em retrato (240x320) com quadro inteiro em PSRAM.
 #include <TFT_eSPI.h>
 #include <cstdint>
 
-constexpr int16_t SCREEN_W = 320, SCREEN_H = 240;
+constexpr int16_t SCREEN_W = 240, SCREEN_H = 320;
 
 bool displayBegin();                        // TFT + sprite (+ backlight PWM se TFT_HAS_BL=1)
 TFT_eSprite& frame();                       // desenhar aqui

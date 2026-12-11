@@ -58,7 +58,7 @@ void executePowerCmd(DisplayPowerCmd cmd) {
 bool displayBegin() {
   spiLock();
   gTft.init();
-  gTft.setRotation(1);
+  gTft.setRotation(TFT_ROTATION);
   gTft.fillScreen(TFT_BLACK);
   spiUnlock();
 
@@ -69,7 +69,7 @@ bool displayBegin() {
 
   gFrame.setColorDepth(16);
   void* buf = gFrame.createSprite(SCREEN_W, SCREEN_H);  // PSRAM quando disponível
-  if (!buf) LOGE("Display: sem memoria para o quadro 320x240");
+  if (!buf) LOGE("Display: sem memoria para o quadro %dx%d", (int)SCREEN_W, (int)SCREEN_H);
   gReady = true;  // o SPI já está configurado, mesmo sem quadro
   return buf != nullptr;
 }

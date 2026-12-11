@@ -19,8 +19,11 @@ void printStatus() {
   SharedState s = state();
   stateUnlock();
   uint32_t now = millis();
-  Serial.printf("[STATUS] lora=%s imu=%s(0x%02X) mag=%s bme=%s(0x%02X) cc1101=%s%s\n",
-                s.loraOk ? "ok" : "ERRO", s.imuOk ? "ok" : "ERRO", s.imuAddr,
+  Serial.printf("[STATUS] lora=%s rtc=%s hora=%s imu=%s(0x%02X) mag=%s bme=%s(0x%02X) cc1101=%s%s\n",
+                s.loraOk ? "ok" : "ERRO",
+                !s.rtcOk ? "AUSENTE" : (s.rtcLostPower ? "sem-hora" : "ok"),
+                timeSourceName(s.timeSource),
+                s.imuOk ? "ok" : "ERRO", s.imuAddr,
                 s.compassOk ? (s.compassCalibrated ? "cal" : "nao-cal") : "ERRO",
                 s.bmeOk ? "ok" : "ERRO", s.bmeAddr,
                 s.cc1101Ok ? "ok" : "ERRO", s.idConflict ? " ID-DUPLICADO" : "");
@@ -47,6 +50,9 @@ void printSensors() {
   stateLock();
   SharedState s = state();
   stateUnlock();
+  Serial.printf("[SENSORS] DS3231 RTC: %s (addr=0x%02X) fonte_hora=%s\n",
+                !s.rtcOk ? "AUSENTE" : (s.rtcLostPower ? "ok (perdeu bateria)" : "ok"),
+                s.rtcOk ? I2C_ADDR_RTC : 0, timeSourceName(s.timeSource));
   Serial.printf("[SENSORS] ICM-20948: %s (addr=0x%02X) mount=%s mag=%s cal=%s decl=%+.1f deg\n",
                 s.imuOk ? "ok" : "AUSENTE", s.imuAddr, imuMountName(s.imuMount),
                 s.compassOk ? "ok" : "AUSENTE", s.compassCalibrated ? "sim" : "nao",
@@ -86,8 +92,8 @@ void printGps() {
     Serial.printf("[GPS] rumo %.0f graus%s\n", s.courseDeg, s.courseStale ? " (antigo)" : "");
   if (s.timeValid) {
     const DateTime& t = s.localTime;
-    Serial.printf("[GPS] %02u/%02u/%04u %02u:%02u:%02u (UTC-3)\n", t.day, t.month, t.year, t.hour,
-                  t.minute, t.second);
+    Serial.printf("[GPS] %02u/%02u/%04u %02u:%02u:%02u (UTC-3, fonte: %s)\n", t.day, t.month,
+                  t.year, t.hour, t.minute, t.second, timeSourceName(s.timeSource));
   }
   Serial.printf("[BAT] %u%% (%lu mV)%s\n", s.batteryPct, (unsigned long)s.batteryMv,
                 s.batteryLow ? " BAIXA" : "");

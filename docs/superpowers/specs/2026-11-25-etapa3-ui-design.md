@@ -31,14 +31,14 @@ Dar ao dispositivo GPS + LoRa uma interface clara e direta: tela legível, pouco
 | Tema | Decisão |
 |---|---|
 | Voltar | item **"← Voltar"** no topo de cada tela interna; no menu raiz não há Voltar |
-| Orientação | TFT em **paisagem 320×240** |
+| Orientação | TFT em **retrato 240×320** (`TFT_ROTATION=0` padrão; `2` se invertido) |
 | Barra de status | **não existe no TFT**; hora, bateria, satélites e sinal ficam no OLED |
-| Estilo | **escuro**; menu raiz em **grade 3×2 de ícones**; o selecionado fica em amarelo (#FFD400) sobre azul-escuro (#243040); fundo #101418 |
+| Estilo | **escuro**; menu raiz em **lista vertical** de 6 itens grandes com ícones à esquerda; o selecionado fica em amarelo (#FFD400) sobre azul-escuro (#243040); fundo #101418 |
 | OLED | linha 1: `HH:MM  ⌖sats  bat%`; linha 2: `ID barras idade ✉` (ou `LORA ERRO` / `ID REPETIDO`) |
-| Teclado | **grade**: A–Z, 0–9 e `. , ? !`, mais espaço, ⌫, ABC/abc e ENVIAR; o giro percorre as teclas linha por linha |
+| Teclado | **grade 7×7**: A–Z, 0–9 e `. , ? !` em 6 linhas, mais ⌫, espaço, ABC/abc e ENVIAR; o giro percorre as teclas linha por linha |
 | Mensagens rápidas | "Estou bem", "Preciso de ajuda", "Onde voce esta?", "Venha ate mim", "Ok", "Ferido" |
 | Toque longo (≥ 2 s) | Em qualquer tela (com TFT aceso), volta imediatamente para o menu principal |
-| Abordagem gráfica | **quadro inteiro em PSRAM** (sprite 320×240×16 bit), enviado inteiro ao TFT |
+| Abordagem gráfica | **quadro inteiro em PSRAM** (sprite 240×320×16 bit), enviado inteiro ao TFT |
 
 Os mockups aprovados estão em `.superpowers/brainstorm/` (não versionado): `estilo-telas-paisagem.html` (opção C) e `teclado.html` (opção A).
 
@@ -75,7 +75,7 @@ A entrega continua chegando por `Delivery{seq, Delivered/Failed}`.
 
 ### Quadro e backlight
 
-- `TFT_eSprite` de 320×240 em 16 bit, alocado em PSRAM, com `setRotation(1)` no TFT.
+- `TFT_eSprite` de 240×320 em 16 bit, alocado em PSRAM, com `setRotation(TFT_ROTATION)` no TFT (`0` padrão retrato, `2` invertido).
 - **Redesenho:**
   - sob demanda: entrada, evento ou mudança de estado relevante;
   - 1× por segundo enquanto a tela mostrada tiver relógio ou idades.
@@ -114,7 +114,7 @@ As fontes nativas do TFT_eSPI (GLCD, Font2 e Font4, com setTextSize) são **ASCI
 
 ### Navegação
 
-- **Menu raiz:** grade 3×2 na ordem Amigo, Mensagens, Mapa, GPS, Scanner, Configuracoes. O giro percorre os blocos em ordem de leitura e dá a volta.
+- **Menu raiz:** lista vertical na ordem Amigo, Mensagens, Mapa, GPS, Scanner, Configuracoes. O giro percorre os itens e dá a volta.
 - **Telas internas:** são listas de itens selecionáveis, sendo o item 0 sempre "← Voltar".
 - **Telas sem outro item** (Amigo, GPS, placeholders): o cursor fica parado no Voltar e qualquer clique volta.
 - **Pilha de telas:** profundidade máxima de 3, por exemplo Menu → Mensagens → Teclado.
@@ -123,10 +123,10 @@ As fontes nativas do TFT_eSPI (GLCD, Font2 e Font4, com setTextSize) são **ASCI
 ### Telas
 
 - **Amigo:**
-  - à esquerda, seta grande para `relativeBearingDeg(bearing, meuRumo)`, com "+38° do rumo" embaixo;
-  - **rumo antigo (parado sem bússola calibrada): a seta continua relativa ao último rumo**, com o aviso "rumo antigo - ande alguns passos" *(decisão do usuário)*;
-  - sem nenhum rumo conhecido (nunca andou desde o 1º boot), a seta aponta para o norte absoluto, com o texto "N↑ (sem rumo)";
-  - à direita, a distância em fonte grande ("850 m" abaixo de 1 km, "1,8 km" de 1 a 10 km, "23 km" acima), sinal em dBm com barras, "Ult. msg ha 25 s", "Posicao ha 31 s" e a bateria do amigo;
+  - em cima, seta grande centralizada para `relativeBearingDeg(bearing, meuRumo)`, com "+38 deg do rumo" embaixo e distância em destaque;
+  - **rumo antigo (parado sem bússola calibrada): a seta continua relativa ao último rumo**, com o aviso "rumo antigo - ande";
+  - sem nenhum rumo conhecido (nunca andou desde o 1º boot e sem bússola calibrada), a seta aponta para o norte absoluto, com o texto "N^ (sem rumo)";
+  - embaixo, sinal em dBm com barras, "Ult. msg: ha 25 s", "Posicao: ha 31 s" e a bateria do amigo;
   - sem posição do amigo: "Sem posicao do amigo"; sem a minha: "Sem minha posicao".
 - **Mensagens:**
   - itens: "Escrever mensagem…", as 6 rápidas e o histórico, que é rolável e mostra as mais novas primeiro;
@@ -136,10 +136,10 @@ As fontes nativas do TFT_eSPI (GLCD, Font2 e Font4, com setTextSize) são **ASCI
   - Clicar numa mensagem abre o **Detalhe**: texto inteiro em várias linhas, remetente, hora e estado. Uma mensagem minha que falhou ganha o item "Reenviar". A pilha fica em Menu → Mensagens → Detalhe, profundidade 3.
 - **Teclado:**
   - linha de texto com contador `n/48`;
-  - grade de 10 colunas: A–J, K–T, U–Z e 0–3, 4–9 e `. , ? !`, e a última linha com espaço (3 colunas), ⌫ (2), ABC/abc (2) e ENVIAR (3);
+  - grade 7×7 (adaptada a 240 px de largura): `ABCDEFG`, `HIJKLMN`, `OPQRSTU`, `VWXYZ01`, `2345678`, `9.,?!` + ⌫ (2 colunas), e última linha com espaço (2), ABC/abc (2) e ENVIAR (3);
   - o giro dá a volta na grade. ENVIAR com o texto vazio não faz nada.
   - Depois de enviar, volta para Mensagens.
-- **GPS:** satélites, fix, lat/lon (posição atual ou "ultima posicao"), altitude, velocidade, rumo (com "(antigo)"), data e hora local e bateria em mV e %.
+- **GPS:** lista vertical com Fix/satélites/HDOP, lat/lon (posição atual ou "ultima posicao"), altitude baro/GPS, velocidade, rumo, temperatura/umidade, pressão + seta de tendência, data/hora local + fonte da hora (`GPS`/`RTC`), bateria e status da trilha GPX.
 - **Configuracoes:**
   - **ID:** edita 2 caracteres [A-Z0-9]. Clicar entra no modo de edição do 1º caractere, girar troca, clicar passa ao 2º e clicar de novo confirma.
     - **Salvar um ID novo reinicia o aparelho** (`ESP.restart()` após "Reiniciando…"), porque o Link guarda o ID no boot.

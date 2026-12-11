@@ -5,6 +5,7 @@
 #include <TinyGPSPlus.h>
 #include "config.h"
 #include "gps_logic.h"
+#include "rtc.h"
 #include "state.h"
 
 namespace {
@@ -85,16 +86,26 @@ void gpsPoll(uint32_t now) {
   s.courseKnown = gCourse.known();
   s.courseStale = gCourse.stale();
   stateRefreshHeading(s);
+  bool hasGpsTime = false;
+  DateTime gpsUtc{};
   if (gGps.date.isValid() && gGps.time.isValid() && gGps.date.year() >= 2024) {
-    DateTime utc{gGps.date.year(), gGps.date.month(), gGps.date.day(),
-                 gGps.time.hour(), gGps.time.minute(), gGps.time.second()};
-    s.utcTime = utc;
-    s.localTime = utcToLocal(utc, kUtcOffsetHours);
-    s.timeValid = true;
+    gpsUtc = DateTime{gGps.date.year(), gGps.date.month(), gGps.date.day(),
+                      gGps.time.hour(), gGps.time.minute(), gGps.time.second()};
+    if (isValidDateTime(gpsUtc)) {
+      hasGpsTime = true;
+      s.utcTime = gpsUtc;
+      s.localTime = utcToLocal(gpsUtc, kUtcOffsetHours);
+      s.timeValid = true;
+      s.timeSource = TimeSource::Gps;
+    }
   }
   double lat = s.lat, lon = s.lon, crs = s.courseDeg;
   bool known = s.myPosKnown;
   stateUnlock();
+
+  if (hasGpsTime) {
+    rtcMaybeSyncFromGps(now, fix, gpsUtc);
+  }
 
   if (known && gSave.due(now, fix, lat, lon)) {
     saveLastPosition(lat, lon, crs);
