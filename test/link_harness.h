@@ -11,8 +11,7 @@ struct FakeSink : LinkSink {
   size_t delivered = 0;           // quantos de `sent` já foram entregues ao outro nó
   std::vector<Packet> rx;         // onPacket
   std::vector<std::pair<uint8_t, Delivery>> deliveries;
-  std::vector<SosState> sosStates;
-  std::vector<bool> peerSosEvents;
+  std::vector<std::string> unknownFrames;
   int idConflicts = 0;
   uint32_t blockMs = 0;  // simula loraWrite bloqueando até o AUX liberar
 
@@ -29,8 +28,7 @@ struct FakeSink : LinkSink {
   void onIdConflict() override { ++idConflicts; }
   void onPacket(const Packet& p, const Frame&) override { rx.push_back(p); }
   void onDelivery(uint8_t seq, Delivery d) override { deliveries.push_back({seq, d}); }
-  void onSosState(SosState s) override { sosStates.push_back(s); }
-  void onPeerSos(bool a) override { peerSosEvents.push_back(a); }
+  void onUnknownFrame(const Frame& f) override { unknownFrames.emplace_back(f.line, f.len); }
 
   size_t countSent(PktType t) const {
     size_t n = 0;

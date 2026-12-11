@@ -45,12 +45,16 @@ class RadioSink : public LinkSink {
     }
   }
 
+  void onUnknownFrame(const Frame& f) override {
+    LOGW("LoRa RX ignorado (pacote desconhecido ou invalido): %s", f.line);
+  }
+
   void onPacket(const Packet& p, const Frame& f) override {
     LOGD("LoRa RX %s (rssi %d)", f.line, f.hasRssi ? f.rssi : 0);
     stateLock();
     memcpy(state().peerId, p.id, sizeof state().peerId);
     stateUnlock();
-    if (p.type == PktType::POS || p.type == PktType::SOS) {
+    if (p.type == PktType::POS) {
       stateLock();
       SharedState& s = state();
       s.peerBat = p.bat;
@@ -58,11 +62,9 @@ class RadioSink : public LinkSink {
         s.peerKnown = true;
         s.peerLat = p.lat;
         s.peerLon = p.lon;
-        if (p.type == PktType::POS) {
-          s.peerAlt = p.alt;
-          s.peerHasBaroAlt = p.hasBaroAlt;
-          s.peerBaroAlt = p.baroAlt;
-        }
+        s.peerAlt = p.alt;
+        s.peerHasBaroAlt = p.hasBaroAlt;
+        s.peerBaroAlt = p.baroAlt;
         s.peerPosMs = millis();
       }
       stateUnlock();
@@ -80,26 +82,6 @@ class RadioSink : public LinkSink {
     e.kind = RadioEvtKind::Delivery;
     e.seq = seq;
     e.delivery = d;
-    pushEvt(e);
-  }
-
-  void onSosState(SosState s) override {
-    stateLock();
-    state().mySos = s;
-    stateUnlock();
-    RadioEvt e{};
-    e.kind = RadioEvtKind::MySos;
-    e.sos = s;
-    pushEvt(e);
-  }
-
-  void onPeerSos(bool active) override {
-    stateLock();
-    state().peerSos = active;
-    stateUnlock();
-    RadioEvt e{};
-    e.kind = RadioEvtKind::PeerSos;
-    e.peerSos = active;
     pushEvt(e);
   }
 };
@@ -129,8 +111,6 @@ MyPos myPos() {
   return m;
 }
 
-bool sosManual = false;  // SOS iniciado com coordenadas digitadas: não sobrescrever
-
 void handleCmd(Link& link, const RadioCmd& c, uint32_t now) {
   switch (c.kind) {
     case RadioCmdKind::Msg: {
@@ -152,26 +132,6 @@ void handleCmd(Link& link, const RadioCmd& c, uint32_t now) {
       break;
     case RadioCmdKind::Pos:
       link.sendPos(c.lat, c.lon, c.alt, myPos().bat, now);
-      break;
-    case RadioCmdKind::SosStart: {
-      sosManual = posKnown(c.lat, c.lon);
-      // lat=lon=0 no comando = usar a minha posição (atual ou última conhecida).
-      MyPos m = myPos();
-      if (posKnown(c.lat, c.lon)) {
-        link.startSos(c.lat, c.lon, m.bat, now);
-      } else {
-        link.startSos(m.lat, m.lon, m.bat, now);
-      }
-      break;
-    }
-    case RadioCmdKind::SosCancel:
-      link.cancelSos(now);
-      break;
-    case RadioCmdKind::SosUpdate:
-      link.updateSosPosition(c.lat, c.lon, c.bat);
-      break;
-    case RadioCmdKind::Seen:
-      link.confirmSeen(now);
       break;
   }
 }
@@ -219,8 +179,6 @@ void radioTask(void*) {
   batteryBegin();
   PosScheduler posSched(esp_random);  // POS a cada 30 s + 0-3 s com fix
   TrackPolicy trackPolicy;  // ponto da trilha a cada 10 s ou 20 m
-  uint32_t lastSosUpdate = 0;
-  constexpr uint32_t kSosUpdateMs = 5000;
 
   for (;;) {
     if (st == LoraStatus::NoResponse && millis() - lastTry >= kLoraRetryMs) {
@@ -252,20 +210,10 @@ void radioTask(void*) {
     recordTrack(trackPolicy, millis());
     {
       MyPos m = myPos();
-      SosState ss = link.sosState();
-      bool sosActive = ss == SosState::Sending || ss == SosState::Received;
-      // Durante o SOS a posição já vai no próprio SOS: POS extra só gastaria ar e colidiria.
-      if (posSched.due(millis(), m.fix) && !sosActive)
+      if (posSched.due(millis(), m.fix))
         link.sendPos(m.lat, m.lon, m.alt, m.bat, millis(), m.hasBaroAlt, m.baroAlt);
-      if (sosActive && !sosManual && m.known && millis() - lastSosUpdate >= kSosUpdateMs) {
-        link.updateSosPosition(m.lat, m.lon, m.bat);
-        lastSosUpdate = millis();
-      }
     }
     link.tick(millis());
-    stateLock();
-    state().sosAttempts = link.sosAttempts();
-    stateUnlock();
     RadioCmd c;
     while (xQueueReceive(gCmdQ, &c, 0) == pdTRUE) handleCmd(link, c, millis());
     vTaskDelay(pdMS_TO_TICKS(5));

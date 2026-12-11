@@ -78,7 +78,6 @@ static OledInput base() {
   in.hasRssi = true;
   in.rssi = -95;
   in.loraOk = true;
-  in.mySos = SosState::Idle;
   in.blinkPhase = true;
   return in;
 }
@@ -109,13 +108,11 @@ void test_oled_no_time_no_peer() {
   TEST_ASSERT_EQUAL_STRING("A7 ---- --", l2);
 }
 
-void test_oled_priority_lora_over_sos() {
+void test_oled_priority_lora_over_id_conflict() {
   char l1[24], l2[24];
   OledInput in = base();
   in.loraOk = false;
-  in.mySos = SosState::Sending;
   in.idConflict = true;
-  in.peerSos = true;
   lines(in, l1, l2);
   TEST_ASSERT_EQUAL_STRING("LORA ERRO", l2);
 }
@@ -124,44 +121,8 @@ void test_oled_priority_id_conflict() {
   char l1[24], l2[24];
   OledInput in = base();
   in.idConflict = true;
-  in.peerSos = true;
   lines(in, l1, l2);
   TEST_ASSERT_EQUAL_STRING("ID REPETIDO", l2);
-}
-
-void test_oled_peer_sos_blinks() {
-  char l1[24], l2[24];
-  OledInput in = base();
-  in.peerSos = true;
-  in.mySos = SosState::Sending;
-  lines(in, l1, l2);
-  TEST_ASSERT_EQUAL_STRING("AMIGO SOS!", l2);
-  in.blinkPhase = false;
-  lines(in, l1, l2);
-  TEST_ASSERT_EQUAL_STRING("", l2);
-}
-
-void test_oled_my_sos_states() {
-  char l1[24], l2[24];
-  OledInput in = base();
-  in.mySos = SosState::Sending;
-  lines(in, l1, l2);
-  TEST_ASSERT_EQUAL_STRING("SOS ENVIANDO", l2);
-  in.mySos = SosState::Received;
-  lines(in, l1, l2);
-  TEST_ASSERT_EQUAL_STRING("SOS RECEBIDO", l2);
-}
-
-void test_oled_seen_recent() {
-  char l1[24], l2[24];
-  OledInput in = base();
-  in.mySos = SosState::Seen;
-  in.seenRecent = true;
-  lines(in, l1, l2);
-  TEST_ASSERT_EQUAL_STRING("SOS VISTO", l2);
-  in.seenRecent = false;
-  lines(in, l1, l2);
-  TEST_ASSERT_EQUAL_STRING("A7 ###- 25s", l2);
 }
 
 void test_oled_battery_low_blinks() {
@@ -199,11 +160,8 @@ int main(int, char**) {
   RUN_TEST(test_brightness_conversion);
   RUN_TEST(test_oled_normal);
   RUN_TEST(test_oled_no_time_no_peer);
-  RUN_TEST(test_oled_priority_lora_over_sos);
+  RUN_TEST(test_oled_priority_lora_over_id_conflict);
   RUN_TEST(test_oled_priority_id_conflict);
-  RUN_TEST(test_oled_peer_sos_blinks);
-  RUN_TEST(test_oled_my_sos_states);
-  RUN_TEST(test_oled_seen_recent);
   RUN_TEST(test_oled_battery_low_blinks);
   RUN_TEST(test_track_status_lines);
   return UNITY_END();

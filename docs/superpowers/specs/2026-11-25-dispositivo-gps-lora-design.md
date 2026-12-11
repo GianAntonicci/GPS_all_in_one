@@ -1,23 +1,23 @@
-# Design — Comunicador de emergência GPS + LoRa (ESP32-S3)
+# Design — Dispositivo GPS + Mapa Offline + Comunicador LoRa (ESP32-S3)
 
 Data: 2026-11-25
 
 ## Intenção e porquê
 
-Dois aparelhos portáteis idênticos, guardados **desligados** como kit de
-emergência. Numa emergência são ligados e precisam: trocar posição e
-mensagens por LoRa com o **maior alcance possível**, permitir que um encontre
-o outro (mapa offline + tela "Amigo") e disparar **SOS** de forma confiável.
+Dois aparelhos portáteis idênticos, guardados **desligados** (chave física na
+bateria) e, quando ligados, trocam posição automática e mensagens curtas por
+LoRa com o **maior alcance possível**, além de permitir que um encontre o outro
+(mapa offline + tela "Amigo" + bússola), gravar trilha GPX, monitorar clima e
+inspecionar RF somente-RX.
 Bateria importa: gastar o mínimo enquanto ligados, e zero enquanto guardados.
 
 ## Objetivos
 
-- SOS confiável: reenviado até ACK, com última posição conhecida, alarme
-  sonoro no aparelho que recebe. Prioridade sobre qualquer outra função.
-- Alcance máximo do LoRa (menor taxa no ar, 22 dBm, pacotes curtos).
+- Comunicação LoRa confiável (`MSG`, `POS`, `PING`, `ACK`) com alcance máximo
+  (menor taxa no ar, 22 dBm, pacotes curtos), deduplicação e reenvio.
 - Pronto para uso poucos segundos após ligar.
-- Todas as funções do pedido original (mensagens, GPS, mapa, Amigo, GPX,
-  OLED, IMU/queda, áudio, scanner CC1101 RX, menu, NVS).
+- Todas as funções integradas (mensagens, GPS, mapa offline, Amigo, GPX,
+  OLED, IMU/bússola, barômetro BME280, áudio, scanner CC1101 RX, menu, NVS).
 
 ## Não-objetivos
 
@@ -29,7 +29,7 @@ Bateria importa: gastar o mínimo enquanto ligados, e zero enquanto guardados.
 
 ## Anti-objetivos (falha mesmo que "funcione")
 
-- Um SOS perdido ou atrasado porque a UI estava redesenhando o mapa.
+- Um pacote ou ACK perdido ou atrasado porque a UI estava redesenhando o mapa.
 - Bateria drenando com o aparelho guardado.
 - Os dois aparelhos com configuração de rádio diferente sem o usuário saber.
 
@@ -43,7 +43,7 @@ Bateria importa: gastar o mínimo enquanto ligados, e zero enquanto guardados.
   configuração) fica em módulos puros testados no host (`pio test -e native`).
   Cada etapa precisa compilar para o ESP32-S3; os testes em hardware entram
   no roteiro de teste da etapa para quando os aparelhos estiverem prontos.
-  Limiares (queda, AUX, buffer do módulo) começam com estimativas em
+  Limiares (WoM, AUX, buffer do módulo) começam com estimativas em
   constantes e são ajustados depois, medindo.
 - PlatformIO + Arduino. `board_build.arduino.memory_type = qio_opi`,
   `-DBOARD_HAS_PSRAM`. TFT_eSPI configurado **só** por `build_flags`.
@@ -77,14 +77,14 @@ inofensivo.
 ## Abordagens consideradas
 
 - **A (escolhida):** duas tasks FreeRTOS — *rádio* (core 0: GPS, LoRa,
-  protocolo, ACK/reenvio de SOS, POS a cada 30 s, GPX) e *UI* (core 1:
+  protocolo, ACK/reenvio, POS a cada 30 s) e *UI* (core 1:
   encoder, TFT, OLED, mapa, áudio, scanner) — mais uma task pequena do IMU
   acordada pelo INT. Etapa 4: o GPX saiu do rádio para uma task *sd*
   (core 0, prioridade 1). O rádio só decide o ponto e o enfileira; a task
   de SD grava o arquivo e a trilha em PSRAM, e o rádio nunca espera o SPI.
   Ver `2026-11-25-etapa4-mapa-gpx-design.md`. Comunicação por filas (pacotes recebidos, pedidos de
   envio, eventos) e struct de estado compartilhada protegida por mutex.
-  Escolhida porque decodificar JPG (~100 ms/tile) nunca atrasa SOS/ACK.
+  Escolhida porque decodificar JPG (~100 ms/tile) nunca atrasa o rádio/ACK.
 - **B:** loop único com `millis()`. Rejeitada: JPG/SD bloqueiam o loop,
   contraria requisito.
 - **C:** uma task por módulo. Rejeitada: sincronização e RAM sem ganho.
@@ -117,7 +117,7 @@ envolve todo acesso; TFT_eSPI com `SUPPORT_TRANSACTIONS`. Etapa 5c: em vez da
 lib SmartRC (que chama `SPI.begin()`/`SPI.end()` a cada registrador), o CC1101
 usa driver mínimo próprio somente-RX (`src/cc1101`) com `SPI.beginTransaction`
 sob `spiLock()` e timeout em MISO. CC1101 colocado em sleep (`SIDLE`+`SPWD`)
-fora da tela do scanner, com tela apagada ou durante overlay de SOS. Ver
+fora da tela do scanner ou com tela apagada. Ver
 `2026-11-25-etapa5c-scanner-design.md`.
 
 ### Protocolo LoRa (texto, curto)
@@ -132,30 +132,15 @@ Formato: `$<TIPO>,<ID>,<SEQ>,<campos...>*<CK>\n`
   - `POS,<id>,<seq>,<lat>,<lon>,<alt>,<bat%>[,<baroAlt>]` — lat/lon 5 casas decimais
     (~1 m), `alt` (GPS) e `baroAlt` opcional (barométrica) em m inteiro; decoder aceita 7 ou 8 campos mantendo retrocompatibilidade.
   - `PING,<id>,<seq>` / `ACK,<id>,<seq>,<seqConfirmado>`.
-  - `SOS,<id>,<seq>,<lat>,<lon>,<bat%>` — ver "SOS em dois níveis".
-  - `SEEN,<id>,<seq>,<seqDoSos>` — confirmação humana do SOS (o usuário apertou "Vi"); só vale para um SOS do episódio atual.
-  - `SOSOFF,<id>,<seq>` — remetente cancelou o SOS (para o alarme do outro).
-- MSG, PING, SOS, SEEN e SOSOFF pedem ACK. MSG: até 3 tentativas, depois
-  marcada "não entregue". Duplicatas (mesmo ID+SEQ recente) são confirmadas
-  mas ignoradas.
+- MSG e PING pedem ACK. MSG: até 3 tentativas, depois marcada "não entregue".
+  Duplicatas (mesmo ID+SEQ recente) são confirmadas mas ignoradas. Pacotes com
+  tipo desconhecido (ex.: firmware legado) são ignorados sem travar e logados
+  como aviso.
 
-#### SOS em dois níveis (decisão do usuário)
-
-1. Remetente envia SOS a cada 10 s (cada pacote com posição atual).
-2. ACK automático do outro aparelho → remetente mostra **"RECEBIDO"** e
-   passa a reenviar a cada 30 s (posição atualizada), sem parar.
-3. Receptor toca alarme até o usuário apertar **"Vi"** → envia `SEEN`
-   (com reenvio até ACK). Remetente mostra **"VISTO"** e para o SOS.
-4. Remetente pode cancelar a qualquer momento → envia `SOSOFF`.
-5. Após "VISTO", o POS normal a cada 30 s continua informando a posição.
-O receptor atualiza a posição do amigo tanto por POS quanto por SOS.
-
-Tempos (revisados após a revisão de código, considerando o airtime em SF11):
-timeout de ACK de MSG/PING 7 s; jitter de SOS/SEEN/SOSOFF de 0–5 s e atraso
-inicial aleatório de 0–2 s, para que dois SOS simultâneos não colidam sempre;
-depois de "Vi", SOS em trânsito não reacende o alarme por 40 s. Um frame com o
-meu próprio ID indica outro aparelho com o mesmo ID (o módulo não recebe o
-próprio TX) e gera um aviso. O ID padrão é um hash do MAC inteiro (base 36).
+Tempos (considerando o airtime em SF11): timeout de ACK de MSG/PING 7 s com
+jitter de 0–1 s e TTL de deduplicação de 60 s. Um frame com o meu próprio ID
+indica outro aparelho com o mesmo ID (o módulo não recebe o próprio TX) e gera
+um aviso. O ID padrão é um hash do MAC inteiro (base 36).
 - Pacotes próprios (mesmo ID) ignorados. Checksum inválido → descartado.
 - Envio respeita AUX (só escreve com AUX alto) e espaçamento mínimo entre
   pacotes para não estourar o buffer do módulo.
@@ -215,8 +200,7 @@ POS automático a cada 30 s somente com fix válido.
 - Menu raiz: Mapa, Mensagens, Amigo, GPS, Scanner, Configurações.
 - Encoder por interrupção (A/B com tabela de estados, debounce por tempo;
   SW com debounce, clique curto / longo).
-- **Clique longo (≥2 s) em qualquer tela → contagem de SOS** (10 s,
-  cancelável com clique). Também disparada por detecção de queda.
+- **Clique longo (≥2 s) em qualquer tela → volta ao menu principal.**
 - Mensagens: lista recebidas/enviadas, mensagens rápidas pré-definidas
   ("Estou bem", "Preciso de ajuda", "Onde você está?", "Venha até mim",
   "Ok", "Ferido"), teclado na tela (caracteres em fila, encoder seleciona).
@@ -227,7 +211,7 @@ POS automático a cada 30 s somente com fix válido.
 - Configurações: ID, brilho, volume (salvos na NVS ao sair). Canal LoRa
   só exibido, não editável.
 - TFT apaga após 30 s sem interação; acende por encoder, por movimento
-  (INT do MPU) ou por mensagem/SOS recebido. OLED sempre ligado.
+  (INT do IMU) ou por mensagem recebida. OLED sempre ligado.
 
 ### OLED (128x32)
 
@@ -255,26 +239,21 @@ corte de energia.
 
 ### IMU (ICM-20948) e Barômetro (BME280)
 
-ICM-20948 (`0x68`/`0x69`, autodetectado) com Wake-on-Motion no GPIO 7 → acorda tela. Queda:
-pico ≥ 3 g seguido de assentamento (~1,5 s) e imobilidade por 30 s → contagem
-de SOS cancelável (sempre ativa, sem opção de desligar). Acelerômetro em ±8 g
-e magnetômetro interno AK09916 para bússola com compensação de inclinação,
-calibração hard/soft-iron (em Configurações) e declinação magnética configurável
-(padrão `-21,5°`). BME280 (`0x76`/`0x77`, autodetectado) lido a cada 5 s na
+ICM-20948 (`0x68`/`0x69`, autodetectado) com Wake-on-Motion no GPIO 7 → acorda tela.
+Acelerômetro em ±4 g e magnetômetro interno AK09916 para bússola com compensação
+de inclinação, calibração hard/soft-iron (em Configurações) e declinação magnética
+configurável (padrão `-21,5°`). BME280 (`0x76`/`0x77`, autodetectado) lido a cada 5 s na
 mesma task: temperatura, umidade, pressão (histórico circular de 3 h com seta
-de tendência e alerta se queda > 2 hPa/3 h) e altitude barométrica calibrada
+de tendência e alerta se queda rápida > 2 hPa/3 h) e altitude barométrica calibrada
 pelo GPS (`sats >= 6`, `HDOP <= 2.0`). Barramento I2C protegido por mutex
 compartilhado com o OLED e scan no boot; sensores ausentes são tolerados. Ver
 `2026-11-25-etapa5b-imu-design.md`.
 
 ### Áudio
 
-Tons gerados via I2S (sem arquivos): bipe de clique, bipe de mensagem
-recebida, alarme de SOS (alternado, contínuo até o usuário confirmar).
-Volume da NVS. Etapa 5a: também bipes da contagem de SOS e tons de
-"recebido"/"visto" do meu SOS; **todos os sons de SOS ignoram o volume**
-(tocam alto mesmo em 0). Task `audio` dedicada (core 1). Ver
-`2026-11-25-etapa5a-audio-design.md`.
+Tons gerados via I2S (sem arquivos): bipe de clique, toque longo e bipe de
+mensagem recebida. Todos os sons respeitam o volume da NVS (`0` = mudo).
+Task `audio` dedicada (core 1). Ver `2026-11-25-etapa5a-audio-design.md`.
 
 ### Bateria
 

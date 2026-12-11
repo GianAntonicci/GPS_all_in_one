@@ -6,7 +6,6 @@
 #include "imu.h"
 #include "radio_task.h"
 #include "state.h"
-#include "ui.h"
 
 namespace {
 
@@ -15,27 +14,16 @@ size_t gLen = 0;
 bool gImuAxesActive = false;
 uint32_t gImuAxesLastMs = 0;
 
-const char* sosName(SosState s) {
-  switch (s) {
-    case SosState::Idle: return "INATIVO";
-    case SosState::Sending: return "ENVIANDO";
-    case SosState::Received: return "RECEBIDO";
-    case SosState::Seen: return "VISTO";
-  }
-  return "?";
-}
-
 void printStatus() {
   stateLock();
   SharedState s = state();
   stateUnlock();
   uint32_t now = millis();
-  Serial.printf("[STATUS] lora=%s imu=%s(0x%02X) mag=%s bme=%s(0x%02X) cc1101=%s sos=%s amigoSOS=%s%s\n",
+  Serial.printf("[STATUS] lora=%s imu=%s(0x%02X) mag=%s bme=%s(0x%02X) cc1101=%s%s\n",
                 s.loraOk ? "ok" : "ERRO", s.imuOk ? "ok" : "ERRO", s.imuAddr,
                 s.compassOk ? (s.compassCalibrated ? "cal" : "nao-cal") : "ERRO",
                 s.bmeOk ? "ok" : "ERRO", s.bmeAddr,
-                s.cc1101Ok ? "ok" : "ERRO", sosName(s.mySos), s.peerSos ? "SIM" : "nao",
-                s.idConflict ? " ID-DUPLICADO" : "");
+                s.cc1101Ok ? "ok" : "ERRO", s.idConflict ? " ID-DUPLICADO" : "");
   if (s.peerRxMs)
     Serial.printf("[STATUS] ultimo pacote do amigo ha %lu s, rssi %s%d\n",
                   (unsigned long)((now - s.peerRxMs) / 1000), s.hasRssi ? "" : "? ", s.rssi);
@@ -125,23 +113,8 @@ void handleLine(char* line) {
     c.lon = lon;
     c.bat = 100;
     send(c);
-  } else if (strcmp(line, "sos") == 0) {
-    c.kind = RadioCmdKind::SosStart;  // lat=lon=0: usa a minha posição
-    send(c);
   } else if (strcmp(line, "gps") == 0) {
     printGps();
-  } else if (sscanf(line, "sos %lf %lf", &lat, &lon) == 2) {
-    c.kind = RadioCmdKind::SosStart;
-    c.lat = lat;
-    c.lon = lon;
-    c.bat = 100;
-    send(c);
-  } else if (strcmp(line, "cancel") == 0) {
-    c.kind = RadioCmdKind::SosCancel;
-    send(c);
-  } else if (strcmp(line, "vi") == 0) {
-    c.kind = RadioCmdKind::Seen;
-    send(c);
   } else if (strcmp(line, "status") == 0) {
     printStatus();
   } else if (strcmp(line, "sensors") == 0) {
@@ -159,11 +132,8 @@ void handleLine(char* line) {
       Serial.printf("[IMU] Monitor de eixos (mount=%s). Tela p/ cima -> az~+1g; topo p/ baixo -> ax~-1g. Enter para parar.\n",
                     imuMountName(s.imuMount));
     }
-  } else if (strcmp(line, "fall") == 0) {
-    Serial.println("[IMU] simulando queda (contagem SOS)");
-    uiRequestSosCountdown();
   } else if (*line) {
-    Serial.println("Comandos: ping | msg <texto> | pos <lat> <lon> | sos [<lat> <lon>] | cancel | vi | gps | sensors | imu axes | fall | status");
+    Serial.println("Comandos: ping | msg <texto> | pos <lat> <lon> | gps | sensors | imu axes | status");
   }
 }
 
@@ -218,18 +188,12 @@ void consolePrintEvent(const RadioEvt& e) {
           Serial.printf("[RX] POS de %s: %.5f, %.5f alt %ld bat %u%%%s\n", p.id, p.lat, p.lon,
                         (long)p.alt, p.bat, rssi);
           break;
-        case PktType::SOS:
-          Serial.printf("[RX] SOS de %s: %.5f, %.5f bat %u%%%s\n", p.id, p.lat, p.lon, p.bat, rssi);
-          break;
         default: Serial.printf("[RX] %s de %s%s\n", protoTypeName(p.type), p.id, rssi); break;
       }
       break;
     }
     case RadioEvtKind::Delivery:
       Serial.printf("[TX] seq %u %s\n", e.seq, e.delivery == Delivery::Delivered ? "ENTREGUE" : "FALHOU");
-      break;
-    case RadioEvtKind::MySos:
-      Serial.printf("[SOS] meu: %s\n", sosName(e.sos));
       break;
     case RadioEvtKind::MsgQueued:
       Serial.printf("[TX] MSG seq %u na fila: %s\n", e.seq, e.pkt.text);
@@ -239,9 +203,6 @@ void consolePrintEvent(const RadioEvt& e) {
       break;
     case RadioEvtKind::IdConflict:
       Serial.println("[ERRO] outro aparelho usa o MESMO ID: as mensagens nao vao funcionar");
-      break;
-    case RadioEvtKind::PeerSos:
-      Serial.println(e.peerSos ? "[SOS] AMIGO PEDIU SOCORRO (digite 'vi')" : "[SOS] alarme do amigo encerrado");
       break;
   }
 }

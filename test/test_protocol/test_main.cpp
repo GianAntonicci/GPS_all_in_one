@@ -112,20 +112,23 @@ void test_all_types_roundtrip() {
   p.seq = 0;
 
   p.type = PktType::PING; roundtrip(p, q);
-  p.type = PktType::SEEN; p.ackSeq = 33; roundtrip(p, q);
-  TEST_ASSERT_EQUAL_UINT8(33, q.ackSeq);
-  p.type = PktType::SOSOFF; roundtrip(p, q);
 
   p.type = PktType::ACK; p.ackSeq = 12; roundtrip(p, q);
   TEST_ASSERT_EQUAL_UINT8(12, q.ackSeq);
 
-  p.type = PktType::SOS; p.lat = 1.5; p.lon = -2.25; p.bat = 100; roundtrip(p, q);
-  TEST_ASSERT_DOUBLE_WITHIN(0.000005, 1.5, q.lat);
-  TEST_ASSERT_DOUBLE_WITHIN(0.000005, -2.25, q.lon);
-  TEST_ASSERT_EQUAL_UINT8(100, q.bat);
-
   p.type = PktType::MSG; strcpy(p.text, "Estou bem"); roundtrip(p, q);
   TEST_ASSERT_EQUAL_STRING("Estou bem", q.text);
+}
+
+void test_decode_rejects_removed_sos_types() {
+  char f[FRAME_MAX];
+  Packet q{};
+  frameOf("SOS,B2,1,-23.55052,-46.63331,80", f);
+  TEST_ASSERT_FALSE(protoDecode(f, strlen(f), q));
+  frameOf("SOSOFF,B2,2", f);
+  TEST_ASSERT_FALSE(protoDecode(f, strlen(f), q));
+  frameOf("SEEN,B2,3,1", f);
+  TEST_ASSERT_FALSE(protoDecode(f, strlen(f), q));
 }
 
 void test_decode_rejects_bad_checksum() {
@@ -216,9 +219,6 @@ void test_encode_rejects_unsanitized_text() {
 void test_needs_ack() {
   TEST_ASSERT_TRUE(protoNeedsAck(PktType::MSG));
   TEST_ASSERT_TRUE(protoNeedsAck(PktType::PING));
-  TEST_ASSERT_TRUE(protoNeedsAck(PktType::SOS));
-  TEST_ASSERT_TRUE(protoNeedsAck(PktType::SEEN));
-  TEST_ASSERT_TRUE(protoNeedsAck(PktType::SOSOFF));
   TEST_ASSERT_FALSE(protoNeedsAck(PktType::POS));
   TEST_ASSERT_FALSE(protoNeedsAck(PktType::ACK));
 }
@@ -244,6 +244,7 @@ int main(int, char**) {
   RUN_TEST(test_pos_with_baro_alt_roundtrip);
   RUN_TEST(test_msg_with_commas_roundtrip);
   RUN_TEST(test_all_types_roundtrip);
+  RUN_TEST(test_decode_rejects_removed_sos_types);
   RUN_TEST(test_decode_rejects_bad_checksum);
   RUN_TEST(test_decode_rejects_unknown_type);
   RUN_TEST(test_decode_rejects_missing_fields);

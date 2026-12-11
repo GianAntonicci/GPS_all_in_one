@@ -10,19 +10,19 @@
 constexpr size_t MSG_MAX_LEN = 48;
 constexpr size_t FRAME_MAX = 96;  // inclui '\n'
 
-enum class PktType : uint8_t { MSG, POS, PING, ACK, SOS, SEEN, SOSOFF };
+enum class PktType : uint8_t { MSG, POS, PING, ACK };
 
 struct Packet {
   PktType type;
   char id[3];                   // 1-2 alfanuméricos
   uint8_t seq;
   char text[MSG_MAX_LEN + 1];   // MSG
-  double lat, lon;              // POS, SOS
+  double lat, lon;              // POS
   int32_t alt;                  // POS (m, GPS)
-  uint8_t bat;                  // POS, SOS (%)
+  uint8_t bat;                  // POS (%)
   bool hasBaroAlt;              // POS: campo opcional 8 (altitude barométrica)
   int32_t baroAlt;              // POS (m, barométrica)
-  uint8_t ackSeq;               // ACK: seq confirmado; SEEN: seq do SOS que foi visto
+  uint8_t ackSeq;               // ACK: seq confirmado
 };
 
 uint8_t protoChecksum(const char* s, size_t n);

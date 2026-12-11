@@ -1,6 +1,6 @@
 #pragma once
-// Console de teste pela Serial USB (até a UI existir).
-// Comandos: ping | msg <texto> | pos <lat> <lon> | sos [<lat> <lon>] | cancel | vi | gps | status
+// Console de debug pela Serial USB.
+// Comandos: ping | msg <texto> | pos <lat> <lon> | gps | sensors | imu axes | status
 void consolePoll();  // só lê comandos; os eventos do rádio são consumidos pela UI
 
 struct RadioEvt;

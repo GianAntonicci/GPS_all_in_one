@@ -4,7 +4,7 @@ Data: 2026-11-25 · Complementa `2026-11-25-dispositivo-gps-lora-design.md` e `2
 
 ## Intenção
 
-O aparelho é um kit de emergência: fica guardado desligado e é ligado quando alguém precisa se localizar, achar o amigo ou voltar pelo caminho por onde veio. Esta etapa entrega o seguinte:
+O dispositivo fica guardado desligado e é ligado quando o usuário precisa se localizar, achar o amigo ou voltar pelo caminho por onde veio. Esta etapa entrega o seguinte:
 
 - **Mapa offline:** tiles no cartão SD, com a minha posição e a do amigo. O amigo aparece com uma seta na borda se estiver fora da tela.
 - **Trilha da sessão atual:** desenhada no mapa para ajudar a voltar.
@@ -38,7 +38,7 @@ O aparelho é um kit de emergência: fica guardado desligado e é ligado quando 
 
 ## Anti-objetivos
 
-- **O SOS ou o ACK atrasarem por causa do mapa ou do SD.** A task de rádio nunca toca o SD nem espera o mutex do SPI.
+- **O rádio ou o ACK atrasarem por causa do mapa ou do SD.** A task de rádio nunca toca o SD nem espera o mutex do SPI.
 - **Segurar o mutex do SPI por mais de ~1 quadro.** A decodificação do JPEG **não** pode acontecer com o SPI travado; ver "Leitura de tiles".
 - **Um GPX corrompido** depois de um corte de energia.
 - **Um tile ruim travar a tela.** Isso vale para tile progressivo, PNG renomeado ou arquivo truncado.
@@ -55,14 +55,13 @@ O aparelho é um kit de emergência: fica guardado desligado e é ligado quando 
 
 - **Gestos no Mapa:**
   - Girar muda o zoom: horário aproxima, anti-horário afasta.
-  - Clique volta ao menu.
-  - Segurar 2 s abre o SOS, como em qualquer tela.
+  - Clique curto ou segurar ≥ 2 s volta ao menu principal.
 - **GPX sempre ligado** com fix. Não há botão de ligar e desligar: a trilha só serve se estiver gravando quando for preciso.
 
 ## Abordagens consideradas (escrita no SD)
 
 - **A. Task de SD dedicada (escolhida).** O rádio decide o ponto e põe numa fila. A task de SD grava o GPX e atualiza a trilha. Se o SPI estiver ocupado com um tile, só ela espera. Custa uma task e uma fila, cerca de 4 KB.
-- **B. O rádio grava direto.** Rejeitada: o rádio esperaria o SPI enquanto a UI lê tiles, e o ACK e o SOS atrasariam.
+- **B. O rádio grava direto.** Rejeitada: o rádio esperaria o SPI enquanto a UI lê tiles, e o TX/RX e o ACK atrasariam.
 - **C. A UI grava entre quadros.** Rejeitada: com a tela apagada ou a UI ocupada, a trilha deixa de ser gravada.
 
 A renderização do mapa segue a spec principal: tiles decodificados num cache LRU em PSRAM e compostos no quadro (sprite) pela task de UI.
@@ -147,7 +146,7 @@ Esta parte é crítica para o anti-objetivo do SPI.
    - JPEG progressivo ou inválido (o decoder retorna erro);
    - tamanho acima de um limite (64 KB, por exemplo).
    - A ausência fica registrada no cache como uma entrada negativa.
-4. **Decodificar no máximo 1 tile por iteração da UI.** Os que faltam aparecem como fundo cinza "carregando" até chegar a vez deles, para que a entrada (SOS em 2 s) continue responsiva.
+4. **Decodificar no máximo 1 tile por iteração da UI.** Os que faltam aparecem como fundo cinza "carregando" até chegar a vez deles, para que a entrada continue responsiva.
 
 ### Cache
 

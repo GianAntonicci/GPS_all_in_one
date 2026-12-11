@@ -6,6 +6,7 @@
 #include "config.h"
 #include "debug_console.h"
 #include "display.h"
+#include "display_power.h"
 #include "map_view.h"
 #include "audio.h"
 #include "audio_cues.h"
@@ -20,7 +21,6 @@
 #include "radio_task.h"
 #include "scanner_model.h"
 #include "settings_menu.h"
-#include "sos_overlay.h"
 #include "state.h"
 #include "ui_format.h"
 #include "ui_screens.h"
@@ -34,11 +34,9 @@ constexpr uint32_t kMinFrameMs = 50;     // máx. 20 fps
 constexpr uint32_t kRefreshMs = 1000;    // relógios e idades
 constexpr uint32_t kOledMs = 500;
 constexpr uint32_t kBannerMs = 5000;
-constexpr uint32_t kSeenOledMs = 30000;
 constexpr uint8_t kMaxStack = 3;
 
 Settings* gSet = nullptr;
-std::atomic<bool> gSosRequest{false};
 std::atomic<bool> gWakeRequest{false};
 
 // ---- Estado da UI (só a task de UI acessa) ----
@@ -46,22 +44,15 @@ Screen gStack[kMaxStack] = {Screen::Menu};
 uint8_t gDepth = 1;
 Cursor gCursor(6);
 Cursor gMenuCursor(6);  // lembra o bloco do menu ao voltar
-SosOverlay gOverlay;
 WakePolicy gWake;
 ButtonGestures gButton;
 MsgHistory gHistory;
 KeyboardModel gKeyboard;
 uint32_t gDetailUid = 0;  // mensagem aberta no Detalhe (estável quando chegam outras)
-RadioCmdKind gRetry[4];   // comandos de SOS que a fila do rádio recusou
-uint8_t gRetryN = 0;
-uint8_t gLastCountdown = 0;
 bool gNewMsg = false;
 char gBanner[64] = "";
 uint32_t gBannerUntil = 0;
-uint32_t gSeenAt = 0;
-bool gSeenEver = false;
 bool gDirty = true;
-AudioCues gCues;
 ScannerModel gScanner(CC1101_BAND_MHZ);
 bool gScannerActive = false;
 bool gMapPending = false;  // a tela Mapa ainda tem tile para carregar
@@ -135,26 +126,6 @@ void sendMessage(const char* text, uint32_t now) {
   if (!radioSend(c)) banner("Radio ocupado, tente de novo", now, 2000);
 }
 
-bool trySendCmd(RadioCmdKind k) {
-  RadioCmd c{};
-  c.kind = k;  // SosStart com lat=lon=0: o rádio usa a minha posição
-  return radioSend(c);
-}
-
-// Comandos de SOS nunca se perdem: se a fila estiver cheia, tenta de novo a cada volta.
-void sendCmd(RadioCmdKind k) {
-  if (gRetryN == 0 && trySendCmd(k)) return;
-  if (gRetryN < 4) gRetry[gRetryN++] = k;
-  else LOGE("UI: fila de reenvio de comandos SOS cheia");
-}
-
-void flushRetries() {
-  while (gRetryN && trySendCmd(gRetry[0])) {
-    for (uint8_t i = 1; i < gRetryN; ++i) gRetry[i - 1] = gRetry[i];
-    --gRetryN;
-  }
-}
-
 // Nova entrada no histórico: o cursor acompanha a mensagem que estava destacada.
 void onHistoryAdded() {
   if (top() != Screen::Messages) return;
@@ -192,7 +163,7 @@ char nextIdChar(char c, int8_t d) {
   return kSet[i];
 }
 
-// ---- Entrada nas telas (sem overlay) ----
+// ---- Entrada nas telas ----
 
 void onSettingsInput(int8_t d, Gesture g, uint32_t now) {
   ui::SettingsView& v = gSetView;
@@ -453,23 +424,6 @@ void onScreenInput(int8_t d, Gesture g, uint32_t now) {
   }
 }
 
-void handleAction(SosAction a, uint32_t now) {
-  switch (a) {
-    case SosAction::StartSos: sendCmd(RadioCmdKind::SosStart); break;
-    case SosAction::CancelSos: sendCmd(RadioCmdKind::SosCancel); break;
-    case SosAction::SendSeen: sendCmd(RadioCmdKind::Seen); break;
-    case SosAction::OpenFriend:
-      goHome();
-      push(Screen::Friend);
-      break;
-    default: break;
-  }
-  if (a != SosAction::None) {
-    gWake.wake(now);
-    gDirty = true;
-  }
-}
-
 void onRadioEvent(const RadioEvt& e, const SharedState& s, uint32_t now) {
 #if DEBUG_LOG
   consolePrintEvent(e);
@@ -499,16 +453,6 @@ void onRadioEvent(const RadioEvt& e, const SharedState& s, uint32_t now) {
     case RadioEvtKind::Delivery:
       gHistory.onDelivery(e.seq, e.delivery == Delivery::Delivered);
       break;
-    case RadioEvtKind::MySos:
-      if (e.sos == SosState::Seen) {
-        gSeenAt = now;
-        gSeenEver = true;
-      }
-      gWake.wake(now);
-      break;
-    case RadioEvtKind::PeerSos:
-      if (e.peerSos) gWake.wake(now);
-      break;
     case RadioEvtKind::IdConflict:
       break;
   }
@@ -517,44 +461,35 @@ void onRadioEvent(const RadioEvt& e, const SharedState& s, uint32_t now) {
 
 void draw(const SharedState& s, uint32_t now) {
   TFT_eSprite& f = frame();
-  Overlay o = gOverlay.top();
   gMapPending = false;  // só a tela Mapa visível pede quadros extras para carregar tiles
-  if (o != Overlay::None) {
-    ui::drawOverlay(f, o, s, gOverlay.countdownLeft(now), now);
-    if (gOverlay.showMineStrip()) {
-      ui::drawMineStrip(f, gOverlay.counting(), gOverlay.countdownLeft(now), s.mySos);
-    }
-  } else {
-    uint8_t c = gCursor.index();
-    switch (top()) {
-      case Screen::Menu: ui::drawMenu(f, c); break;
-      case Screen::Friend: ui::drawFriend(f, s, now); break;
-      case Screen::Messages: ui::drawMessages(f, gHistory, c, now); break;
-      case Screen::Detail: {
-        int k = gHistory.find(gDetailUid);
-        if (k < 0) {
-          ui::drawSoon(f, "Mensagem", "saiu do historico");
-        } else {
-          const MsgEntry& e = gHistory.at(k);
-          ui::drawDetail(f, e, c, e.mine && e.status == MsgStatus::Failed);
-        }
-        break;
+  uint8_t c = gCursor.index();
+  switch (top()) {
+    case Screen::Menu: ui::drawMenu(f, c); break;
+    case Screen::Friend: ui::drawFriend(f, s, now); break;
+    case Screen::Messages: ui::drawMessages(f, gHistory, c, now); break;
+    case Screen::Detail: {
+      int k = gHistory.find(gDetailUid);
+      if (k < 0) {
+        ui::drawSoon(f, "Mensagem", "saiu do historico");
+      } else {
+        const MsgEntry& e = gHistory.at(k);
+        ui::drawDetail(f, e, c, e.mine && e.status == MsgStatus::Failed);
       }
-      case Screen::Keyboard: ui::drawKeyboard(f, gKeyboard, c); break;
-      case Screen::Gps: ui::drawGps(f, s); break;
-      case Screen::Settings:
-        gSetView.idConflict = s.idConflict;
-        gSetView.imuOk = s.imuOk;
-        gSetView.compassOk = s.compassOk;
-        gSetView.compassCalibrated = s.compassCalibrated;
-        ui::drawSettings(f, gSetView, c);
-        break;
-      case Screen::Map: gMapPending = mapDraw(f, s); break;
-      case Screen::Scanner: ui::drawScanner(f, gScanner, s.cc1101Ok); break;
+      break;
     }
+    case Screen::Keyboard: ui::drawKeyboard(f, gKeyboard, c); break;
+    case Screen::Gps: ui::drawGps(f, s); break;
+    case Screen::Settings:
+      gSetView.idConflict = s.idConflict;
+      gSetView.imuOk = s.imuOk;
+      gSetView.compassOk = s.compassOk;
+      gSetView.compassCalibrated = s.compassCalibrated;
+      ui::drawSettings(f, gSetView, c);
+      break;
+    case Screen::Map: gMapPending = mapDraw(f, s); break;
+    case Screen::Scanner: ui::drawScanner(f, gScanner, s.cc1101Ok); break;
   }
-  // Banner nunca cobre um overlay de SOS.
-  if (o == Overlay::None && gBanner[0] && (int32_t)(now - gBannerUntil) < 0)
+  if (gBanner[0] && (int32_t)(now - gBannerUntil) < 0)
     ui::drawBanner(f, gBanner);
   displayPush();
 }
@@ -575,9 +510,6 @@ void updateOled(const SharedState& s, uint32_t now, bool blink) {
   in.newMsg = gNewMsg;
   in.loraOk = s.loraOk;
   in.idConflict = s.idConflict;
-  in.peerSos = s.peerSos;
-  in.mySos = s.mySos;
-  in.seenRecent = gSeenEver && now - gSeenAt < kSeenOledMs;
   in.blinkPhase = blink;
   char l1[24], l2[24];
   oledLines(in, l1, l2, sizeof l1);
@@ -621,29 +553,18 @@ void uiTask(void*) {
       gWake.wake(now);
       gDirty = true;
     }
-    if (gSosRequest.exchange(false)) {
-      gOverlay.requestCountdown(now);
-      gWake.wake(now);
-    }
-    gOverlay.sync(s.mySos, s.peerSos, now);
-    if (g == Gesture::Hold2s && !gOverlay.active()) {
-      gOverlay.requestCountdown(now);
-    } else if (gOverlay.active()) {
-      handleAction(gOverlay.onGesture(g, now), now);
+    if (g == Gesture::Hold2s) {
+      if (gSetView.calibrating) {
+        imuCancelCompassCal();
+        gSetView.calibrating = false;
+        gSetView.calDone = false;
+      }
+      gSetView.editing = SettingsItem::Back;
+      gSetView.mountMode = 0;
+      goHome();
     } else if (d || g != Gesture::None) {
       onScreenInput(d, g, now);
     }
-    for (SosAction a = gOverlay.tick(now); a != SosAction::None; a = gOverlay.tick(now))
-      handleAction(a, now);
-    {
-      // Sons do SOS: roda com a tela acesa ou apagada.
-      CueOut o = gCues.update({gOverlay.top(), gOverlay.counting(), gOverlay.countdownLeft(now),
-                               s.mySos});
-      audioSetAlarm(o.alarm);  // nível: a task de áudio liga/desliga o alarme sozinha
-      for (uint8_t i = 0; i < o.n; ++i)
-        if (o.play[i] != Pattern::PeerAlarm) audioPlay(o.play[i]);
-    }
-    flushRetries();
 
     // Tela acesa/apagada
     if (gSetView.calibrating) {
@@ -669,7 +590,7 @@ void uiTask(void*) {
         gDirty = true;
       }
     }
-    gWake.tick(now, gOverlay.active());
+    gWake.tick(now, gSetView.calibrating);
     bool on = gWake.screenOn();
     if (on != gScreenWasOn) {
       displaySetPower(on, now);
@@ -681,8 +602,8 @@ void uiTask(void*) {
     }
     if (displayTick(now)) gDirty = true;
 
-    // Scanner CC1101 (somente RX): varre em lotes pequenos e dorme fora da tela/com SOS.
-    const bool scanNow = (top() == Screen::Scanner) && on && !gOverlay.active() && cc1101Ok();
+    // Scanner CC1101 (somente RX): varre em lotes pequenos e dorme fora da tela/com TFT apagado.
+    const bool scanNow = (top() == Screen::Scanner) && on && cc1101Ok();
     if (scanNow) {
       gScannerActive = true;
       constexpr uint8_t kScanBatch = 4;
@@ -708,11 +629,6 @@ void uiTask(void*) {
     // Quadro
     if (gBanner[0] && (int32_t)(now - gBannerUntil) >= 0) {
       gBanner[0] = 0;
-      gDirty = true;
-    }
-    // Contagem: redesenha só quando o número muda (o quadro inteiro custa ~30 ms de SPI).
-    if (gOverlay.counting() && gOverlay.countdownLeft(now) != gLastCountdown) {
-      gLastCountdown = gOverlay.countdownLeft(now);
       gDirty = true;
     }
     if (top() == Screen::Map && gMapPending) gDirty = true;  // carrega o próximo tile
@@ -742,7 +658,5 @@ void uiStart(Settings& s) {
   gSet = &s;
   xTaskCreatePinnedToCore(uiTask, "ui", 8192, nullptr, 2, nullptr, 1);
 }
-
-void uiRequestSosCountdown() { gSosRequest.store(true); }
 
 void uiWakeScreen() { gWakeRequest.store(true); }

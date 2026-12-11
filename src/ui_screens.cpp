@@ -19,10 +19,6 @@ constexpr uint16_t kBlock = rgb(0x24, 0x30, 0x40);
 constexpr uint16_t kSel = rgb(0xFF, 0xD4, 0x00);
 constexpr uint16_t kGrey = rgb(0x88, 0x88, 0x88);
 constexpr uint16_t kText = rgb(0xDD, 0xDD, 0xDD);
-constexpr uint16_t kCountdownBg = rgb(0x60, 0x00, 0x00);
-constexpr uint16_t kSendingBg = rgb(0xB0, 0x00, 0x00);
-constexpr uint16_t kReceivedBg = rgb(0xA0, 0x60, 0x00);
-constexpr uint16_t kSeenBg = rgb(0x00, 0x60, 0x00);
 constexpr uint16_t kGreen = rgb(0x2E, 0x6B, 0x2E);
 constexpr uint16_t kRed = rgb(0xE0, 0x30, 0x30);
 constexpr int16_t kRowH = 30;
@@ -100,15 +96,6 @@ FriendVec friendVec(const SharedState& s) {
     v.arrowDeg = b;  // norte para cima
   }
   return v;
-}
-
-const char* sosLabel(SosState s) {
-  switch (s) {
-    case SosState::Sending: return "SOS ENVIANDO";
-    case SosState::Received: return "SOS RECEBIDO";
-    case SosState::Seen: return "SOS VISTO";
-    default: return "";
-  }
 }
 
 void centered(TFT_eSprite& f, const char* t, int16_t y, uint8_t font, uint8_t size,
@@ -581,101 +568,6 @@ void drawSettings(TFT_eSprite& f, const SettingsView& v, uint8_t cursor) {
     }
   }
   if (v.idConflict) centered(f, "ID repetido! Mude o ID", 228, 2, 1, kRed);
-}
-
-void drawOverlay(TFT_eSprite& f, Overlay o, const SharedState& s, uint8_t left, uint32_t now) {
-  char b[48];
-  switch (o) {
-    case Overlay::Countdown:
-      f.fillSprite(kCountdownBg);
-      centered(f, "ENVIAR SOS EM", 40, 4, 1, TFT_WHITE);
-      snprintf(b, sizeof b, "%u", left);
-      centered(f, b, 115, 4, 3, TFT_WHITE);
-      f.fillRoundRect(50, 180, 220, 36, 6, TFT_WHITE);
-      centered(f, "CLIQUE = CANCELAR", 198, 2, 1, kCountdownBg);
-      break;
-    case Overlay::Sending:
-    case Overlay::Received: {
-      bool rec = o == Overlay::Received;
-      f.fillSprite(rec ? kReceivedBg : kSendingBg);
-      centered(f, rec ? "RECEBIDO" : "SOS ENVIANDO", 50, 4, 2, TFT_WHITE);
-      if (rec) {
-        centered(f, "o aparelho do amigo recebeu", 100, 2, 1, TFT_WHITE);
-        centered(f, "aguardando ele ver...", 120, 2, 1, TFT_WHITE);
-      } else {
-        snprintf(b, sizeof b, "tentativa %u", s.sosAttempts);
-        centered(f, b, 100, 2, 1, TFT_WHITE);
-        if (s.myPosKnown) {
-          snprintf(b, sizeof b, "posicao: %.5f %.5f", s.lat, s.lon);
-          centered(f, b, 125, 2, 1, TFT_WHITE);
-          centered(f, s.gpsFix ? "(fix atual)" : "(ultima posicao)", 145, 2, 1, TFT_WHITE);
-        } else {
-          centered(f, "sem posicao conhecida", 125, 2, 1, TFT_WHITE);
-        }
-      }
-      f.drawRoundRect(50, 185, 220, 32, 6, TFT_WHITE);
-      centered(f, "segure 3 s p/ cancelar", 201, 2, 1, TFT_WHITE);
-      break;
-    }
-    case Overlay::Seen: {
-      f.fillSprite(kSeenBg);
-      centered(f, "VISTO", 45, 4, 2, TFT_WHITE);
-      centered(f, "seu amigo viu o SOS", 95, 2, 1, TFT_WHITE);
-      FriendVec v = friendVec(s);
-      if (v.ok) {
-        fmtDistance(v.dist, b, sizeof b);
-        char t[48];
-        snprintf(t, sizeof t, "ele esta a %s", b);
-        centered(f, t, 125, 4, 1, TFT_WHITE);
-        arrow(f, 290, 125, 18, v.arrowDeg, TFT_WHITE);
-      }
-      f.drawRoundRect(70, 185, 180, 32, 6, TFT_WHITE);
-      centered(f, "clique = encerrar", 201, 2, 1, TFT_WHITE);
-      break;
-    }
-    case Overlay::PeerSos: {
-      f.fillSprite(kSel);
-      centered(f, "AMIGO PEDIU SOCORRO", 28, 4, 1, TFT_BLACK);
-      FriendVec v = friendVec(s);
-      if (v.ok) {
-        arrow(f, 90, 105, 45, v.arrowDeg, TFT_BLACK);
-        fmtDistance(v.dist, b, sizeof b);
-        f.setTextFont(4);
-        f.setTextSize(1);
-        f.setTextColor(TFT_BLACK);
-        f.setTextDatum(ML_DATUM);
-        f.drawString(b, 160, 95);
-        if (v.relative && v.stale) {
-          f.setTextFont(2);
-          f.drawString("rumo antigo - ande", 160, 125);
-        }
-      } else {
-        centered(f, s.peerKnown ? "sem minha posicao" : "sem posicao do amigo", 100, 4, 1,
-                 TFT_BLACK);
-      }
-      char age[20];
-      fmtAgeLong(s.peerKnown, now - s.peerPosMs, age, sizeof age);
-      snprintf(b, sizeof b, "posicao %s  bat %u%%", age, s.peerBat);
-      centered(f, b, 160, 2, 1, TFT_BLACK);
-      f.fillRoundRect(80, 178, 160, 30, 6, TFT_BLACK);
-      centered(f, "CLIQUE = VI", 193, 2, 1, kSel);
-      break;
-    }
-    case Overlay::None:
-      break;
-  }
-}
-
-void drawMineStrip(TFT_eSprite& f, bool countdown, uint8_t left, SosState mine) {
-  f.fillRect(0, SCREEN_H - 20, SCREEN_W, 20, kSendingBg);
-  char b[48];
-  if (countdown) snprintf(b, sizeof b, "Meu SOS em %u s - segure 3 s p/ cancelar", left);
-  else snprintf(b, sizeof b, "%s - segure 3 s p/ cancelar", sosLabel(mine));
-  f.setTextFont(2);
-  f.setTextSize(1);
-  f.setTextColor(TFT_WHITE);
-  f.setTextDatum(MC_DATUM);
-  f.drawString(b, SCREEN_W / 2, SCREEN_H - 10);
 }
 
 void drawBanner(TFT_eSprite& f, const char* text) {

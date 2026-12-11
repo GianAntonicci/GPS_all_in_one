@@ -27,7 +27,7 @@ Gesture ButtonGestures::update(bool raw, uint32_t now) {
     stable_ = raw;
     if (stable_) {
       pressStart_ = lastChange_;
-      held2_ = held3_ = false;
+      held2_ = false;
     } else if (!held2_) {
       return Gesture::Click;
     }
@@ -37,10 +37,6 @@ Gesture ButtonGestures::update(bool raw, uint32_t now) {
     if (!held2_ && now - pressStart_ >= kHold2Ms) {
       held2_ = true;
       return Gesture::Hold2s;
-    }
-    if (held2_ && !held3_ && now - pressStart_ >= kHold3Ms) {
-      held3_ = true;
-      return Gesture::Hold3s;
     }
   }
   return Gesture::None;

@@ -1,6 +1,7 @@
 #pragma once
-// Política pura de energia do TFT ST7789 (com ou sem pino de backlight).
+// Política pura de energia do TFT ST7789 (com ou sem pino de backlight) e timeout de tela.
 #include <cstdint>
+#include "input_logic.h"
 
 enum class DisplayPowerCmd : uint8_t {
   None,
@@ -30,4 +31,19 @@ class DisplayPower {
   bool hasBl_;
   State state_ = State::On;
   uint32_t wakeStartMs_ = 0;
+};
+
+class WakePolicy {
+ public:
+  explicit WakePolicy(uint32_t timeoutMs = 30000) : timeout_(timeoutMs) {}
+  // true = processar a entrada; false = só acordou a tela (evita ações acidentais no bolso).
+  bool onInput(Gesture g, bool rotated, uint32_t now);
+  void wake(uint32_t now);
+  void tick(uint32_t now, bool keepOn);
+  bool screenOn() const { return on_; }
+
+ private:
+  uint32_t timeout_;
+  bool on_ = true;
+  uint32_t last_ = 0;
 };

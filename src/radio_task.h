@@ -5,7 +5,7 @@
 #include "protocol.h"
 #include "storage.h"
 
-enum class RadioCmdKind : uint8_t { Msg, Ping, Pos, SosStart, SosCancel, SosUpdate, Seen };
+enum class RadioCmdKind : uint8_t { Msg, Ping, Pos };
 
 struct RadioCmd {
   RadioCmdKind kind;
@@ -15,7 +15,7 @@ struct RadioCmd {
   uint8_t bat;
 };
 
-enum class RadioEvtKind : uint8_t { Packet, Delivery, MySos, PeerSos, IdConflict, MsgQueued, MsgBusy };
+enum class RadioEvtKind : uint8_t { Packet, Delivery, IdConflict, MsgQueued, MsgBusy };
 
 struct RadioEvt {
   RadioEvtKind kind;
@@ -24,8 +24,6 @@ struct RadioEvt {
   int16_t rssi;        // Packet
   uint8_t seq;         // Delivery, MsgQueued (pkt.text = texto enviado)
   Delivery delivery;   // Delivery
-  SosState sos;        // MySos
-  bool peerSos;        // PeerSos
 };
 
 void radioStart(const Settings& s);   // cria a task "radio" (core 0, prio 3, stack 8192)

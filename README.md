@@ -1,6 +1,6 @@
-# Comunicador de Emergência GPS + Mapa Offline + LoRa (ESP32-S3)
+# Dispositivo GPS + Mapa Offline + Comunicador LoRa (ESP32-S3)
 
-Firmware completo em **PlatformIO (Arduino / FreeRTOS)** para um par de dispositivos portáteis idênticos ("tudo em um") projetados como **kit de emergência**: ficam guardados desligados (consumo zero via chave física na bateria) e, quando ligados, trocam posição, mensagens curtas e alertas de **SOS** via LoRa com alcance máximo, além de oferecer mapa offline, bússola/seta até o amigo, gravação de trilha GPX, detecção de queda e scanner RF somente-RX.
+Firmware completo em **PlatformIO (Arduino / FreeRTOS)** para um par de dispositivos portáteis idênticos ("tudo em um") que combinam **GPS, mapa offline e comunicador LoRa**: ficam guardados desligados (consumo zero via chave física na bateria) e, quando ligados, trocam posição automática e mensagens curtas via LoRa com alcance máximo, além de oferecer mapa offline, bússola/seta até o amigo, gravação de trilha GPX, barômetro/clima e scanner RF somente-RX.
 
 ---
 
@@ -8,11 +8,8 @@ Firmware completo em **PlatformIO (Arduino / FreeRTOS)** para um par de disposit
 
 - **Comunicação LoRa de longo alcance (DX-LR22 / LLCC68):**
   - Configurado automaticamente pelo firmware a cada boot (`AT+LEVEL0` — SF11, BW 125 kHz, CR 4/8, 22 dBm, canal fixo de fábrica `0x47` = **921,15 MHz**, RSSI anexado).
-  - Protocolo ASCII compacto com checksum XOR (`$TIPO,ID,SEQ,...*CK\n`), deduplicação, ACK e reenvio automático.
+  - Protocolo ASCII compacto com checksum XOR (`$TIPO,ID,SEQ,...*CK\n`), deduplicação, ACK e reenvio automático (`MSG`, `POS`, `PING`, `ACK`). Pacotes desconhecidos são ignorados sem travar e registrados como aviso.
   - Posição automática (`POS`) a cada 30 s quando há fix GPS.
-- **SOS em dois níveis (prioridade máxima):**
-  - Disparado segurando o encoder por **≥ 2 s** em qualquer tela ou automaticamente por **detecção de queda** (contagem cancelável de 10 s).
-  - Reenviado a cada 10 s até ACK automático (**RECEBIDO**) e depois a cada 30 s com posição atualizada até o outro usuário confirmar **"Vi"** (**VISTO**), ou até ser cancelado (`SOSOFF`).
 - **Interface e Navegação (TFT 2,0" ST7789 + OLED 128×32 + Encoder):**
   - **Amigo:** distância (Haversine), seta direcional relativa ao seu rumo (usa `gps.course` em movimento ≥ 1,5 km/h e bússola calibrada parado/sem fix, sem aviso de "rumo antigo"; mantém fallback com "rumo antigo" se a bússola não estiver calibrada), RSSI e idade do último contato.
   - **Mensagens:** 6 mensagens rápidas pré-definidas, teclado na tela pelo encoder e histórico com status de entrega (pendente / entregue / falhou + reenvio).
@@ -20,11 +17,11 @@ Firmware completo em **PlatformIO (Arduino / FreeRTOS)** para um par de disposit
   - **GPS:** coordenadas, altitude barométrica calibrada pelo GPS (com fallback para altitude GPS), velocidade, satélites, HDOP, temperatura, umidade, pressão com seta de tendência (`↑ / → / ↓`) e alerta de queda rápida (`> 2 hPa` em 3 h), hora local (UTC-3) e estado da gravação GPX.
   - **Scanner CC1101 (somente RX):** espectro de 60 barras + peak-hold nas faixas **433**, **868** e **915 MHz** (abre por padrão na faixa de `CC1101_BAND_MHZ`, padrão `433` para o E07-M1101D 433 MHz, exibindo aviso discreto nas demais faixas); entra em sleep (`SIDLE` + `SPWD`) fora da tela.
   - **Configurações:** ID do aparelho (2 caracteres), brilho do TFT (exibido apenas com `TFT_HAS_BL=1`), volume, declinação magnética (padrão `-21,5°` para São Paulo), modo **Calibrar bússola** (girar em 8 por ~20 s) e **Orientação da IMU** (preset manual entre 24 rotações ou modo assistido em 2 passos), salvos na NVS; canal LoRa exibido apenas para leitura.
-  - **OLED sempre ligado:** hora local, bateria %, satélites, barra de sinal/idade do amigo, ícone de mensagem nova e avisos de SOS.
-  - **Economia de energia:** TFT apaga após 30 s sem interação (`DISPOFF` + `SLPIN` com `TFT_HAS_BL=0`, ou PWM 0 no GPIO 14 com `TFT_HAS_BL=1`) e acorda por encoder, movimento (IMU) ou mensagem/SOS recebido.
+  - **OLED sempre ligado:** hora local, bateria %, satélites, barra de sinal/idade do amigo, ícone de mensagem nova e avisos de enlace (`LORA ERRO`, `ID REPETIDO`).
+  - **Economia de energia:** TFT apaga após 30 s sem interação (`DISPOFF` + `SLPIN` com `TFT_HAS_BL=0`, ou PWM 0 no GPIO 14 com `TFT_HAS_BL=1`) e acorda por encoder, movimento (IMU) ou mensagem recebida.
 - **Trilha GPX (`/tracks/AAAAMMDD_HHMMSS.gpx`):** grava ponto a cada 10 s ou 20 m com flush e fechamento válido de XML a cada ponto (resiste a corte abrupto de energia).
-- **Áudio I2S (MAX98357A):** tons gerados em software com rampa anti-estalo; **todos os sons de SOS ignoram o volume** e tocam alto mesmo com volume em 0.
-- **IMU 9DoF (ICM-20948) + Barômetro (BME280):** autodetecção I2C com scan no boot (cada sensor ausente é tolerado e exibe `"--"`). O ICM-20948 acorda o TFT por movimento (WoM no GPIO 7), mantém detecção de queda **sempre ativa** (pico ≥ 3 g → 1,5 s de assentamento → 30 s de imobilidade → contagem de SOS) e fornece bússola com compensação de inclinação (AK09916). O BME280 mede temperatura, umidade, pressão (tendência de 3 h) e altitude barométrica a cada 5 s.
+- **Áudio I2S (MAX98357A):** tons gerados em software com rampa anti-estalo para clique, toque longo e mensagem recebida; todos os sons respeitam o volume configurado (`0` = mudo).
+- **IMU 9DoF (ICM-20948) + Barômetro (BME280):** autodetecção I2C com scan no boot (cada sensor ausente é tolerado e exibe `"--"`). O ICM-20948 acorda o TFT por movimento (WoM no GPIO 7) e fornece bússola com compensação de inclinação (AK09916). O BME280 mede temperatura, umidade, pressão (tendência de 3 h) e altitude barométrica a cada 5 s.
 - **Monitoramento de bateria:** leitura via ADC1 (divisor 100k/100k), média móvel, curva Li-ion 1S e aviso abaixo de 15%.
 
 ---
@@ -99,11 +96,11 @@ O firmware separa **lógica pura testável no host** (`lib/`, sem dependência d
 ├── src/                    # Tasks FreeRTOS, drivers de hardware e telas
 │   ├── main.cpp            # Inicialização de state, spi_bus, i2c_bus, NVS e tasks
 │   ├── config.h            # Pinagem, constantes e macros LOGD/LOGI/LOGW/LOGE
-│   ├── radio_task.*        # Core 0: GPS, LoRa, protocolo, SOS, POS e bateria
+│   ├── radio_task.*        # Core 0: GPS, LoRa, protocolo, POS e bateria
 │   ├── sd_task.*           # Core 0: gravação GPX no SD e trilha em PSRAM
-│   ├── ui.*, ui_screens.*  # Core 1: encoder, TFT, OLED, mapa, scanner e overlays
+│   ├── ui.*, ui_screens.*  # Core 1: encoder, TFT, OLED, mapa, scanner e banners
 │   ├── audio.*             # Core 1: síntese I2S e fila de padrões sonoros
-│   ├── imu.*, bme.*        # Core 1: ICM-20948 (WoM, queda, bússola) e BME280 (a cada 5 s)
+│   ├── imu.*, bme.*        # Core 1: ICM-20948 (WoM, bússola) e BME280 (a cada 5 s)
 │   ├── cc1101.*            # Driver mínimo somente-RX do CC1101 no SPI compartilhado
 │   ├── spi_bus.*, i2c_bus.*# Mutexes globais dos barramentos compartilhados + scan I2C no boot
 │   └── debug_console.*     # Console serial interativo (USB CDC 115200)
@@ -111,14 +108,14 @@ O firmware separa **lógica pura testável no host** (`lib/`, sem dependência d
 │   ├── protocol/           # protocol (incl. baroAlt opcional no POS), framer, lora_at, lora_link
 │   ├── geo/                # Haversine, bearing, conversão UTC-3, rumo
 │   ├── power/              # Curva de bateria Li-ion
-│   ├── ui_logic/           # Navegação, teclado, histórico, overlays de SOS, OLED
+│   ├── ui_logic/           # Navegação, teclado, histórico, energia/timeout de tela, OLED
 │   ├── map/                # Projeção slippy map, seta de borda, cache LRU
 │   ├── track/              # Política de pontos, buffer de trilha, GPX, sonda SD
 │   ├── audio/              # ToneSequencer (prioridades/volume) e AudioCues
-│   ├── imu/                # FallDetector, bússola (tilt/cal/rumo) e mount (24 orientações + assistido)
+│   ├── imu/                # Bússola (tilt/cal/rumo) e mount (24 orientações + assistido)
 │   ├── env/                # BaroAltimeter (calibração GPS + EMA) e PressureHistory (3 h)
 │   └── scanner/            # Frequência 26 MHz, RSSI dBm e ScannerModel
-├── test/                   # 27 suítes Unity (281 testes rodando no PC)
+├── test/                   # 24 suítes Unity (221 testes rodando no PC)
 ├── tools/                  # Script Python para converter tiles de mapa (JPEG baseline)
 └── docs/                   # Guia de mapas offline, specs de design e planos
 ```
@@ -127,11 +124,11 @@ O firmware separa **lógica pura testável no host** (`lib/`, sem dependência d
 
 | Task | Core | Prioridade | Responsabilidade |
 |---|---|---|---|
-| `radio` | 0 | 2 | LoRa (AT/TX/RX), protocolo, SOS/ACK, GPS, bateria |
+| `radio` | 0 | 3 | LoRa (AT/TX/RX), protocolo, ACK, GPS, POS automático, bateria |
 | `sd` | 0 | 1 | Gravação de GPX no microSD e buffer da trilha em PSRAM |
 | `audio` | 1 | 3 | Síntese de tons I2S (acima da UI para nunca picotar) |
 | `ui` | 1 | 2 | Encoder, telas TFT, OLED, mapa e varredura incremental do scanner |
-| `imu` | 1 | 1 | ICM-20948 (WoM via GPIO 7, queda a 50 Hz, bússola com TFT aceso) e BME280 a cada 5 s |
+| `imu` | 1 | 1 | ICM-20948 (WoM via GPIO 7, bússola com TFT aceso) e BME280 a cada 5 s |
 
 ---
 
@@ -156,7 +153,7 @@ cd GPS_all_in_one
 pio test -e native
 ```
 
-Executa todas as 27 suítes (`281` testes) validando protocolo LoRa, SOS, GPS, bateria, UI, energia do display, mapa, GPX, áudio, detector de queda, bússola, orientação da IMU, barômetro e scanner.
+Executa todas as 24 suítes (`221` testes) validando protocolo LoRa, GPS, bateria, UI, energia do display, mapa, GPX, áudio, bússola, orientação da IMU, barômetro e scanner.
 
 ### 4. Compilar o firmware para o ESP32-S3
 
@@ -213,16 +210,13 @@ Consulte o guia completo em [docs/mapas-offline.md](docs/mapas-offline.md).
 | **Girar** | Tela **Scanner** | Alterna a faixa (`433 MHz` ↔ `868 MHz` ↔ `915 MHz`) |
 | **Clique curto** | Qualquer tela | Seleciona / confirma / volta (no Mapa e Scanner, volta ao menu) |
 | **Clique curto** | Tela apagada | Apenas acorda o TFT (evita cliques acidentais no bolso) |
-| **Segurar ≥ 2 s** | **Qualquer tela** (mesmo apagada) | Inicia contagem de **SOS** (10 s) |
-| **Clique curto** | Durante contagem de SOS | **Cancela** o disparo do SOS |
-| **Segurar ≥ 3 s** | Com **meu SOS ativo** | **Cancela** o SOS e envia `SOSOFF` ao amigo |
-| **Clique curto** | Alarme **SOS do amigo** | Envia confirmação **"Vi"** (`SEEN`), silencia o alarme e abre a tela **Amigo** |
+| **Segurar ≥ 2 s** | **Qualquer tela** (com TFT aceso) | Volta imediatamente para o **menu principal** |
 
 ### Primeiro Uso (Configurar os 2 Aparelhos)
 
 1. Ligue os dois aparelhos. Cada um gera um ID padrão de 2 caracteres a partir do MAC (ex.: `A1`, `B7`).
 2. Se por acaso os dois tiverem o mesmo ID (o OLED e as Configurações exibem alerta de conflito), abra **Configurações → ID**, ajuste um deles e confirme (o aparelho reinicia automaticamente).
-3. Ajuste **Brilho**, **Volume** e **Declinação magnética** (padrão `-21,5°` para São Paulo) em **Configurações** (o volume dá prévia sonora ao girar; lembrar que os sons de SOS tocam alto mesmo com volume 0).
+3. Ajuste **Brilho** (se `TFT_HAS_BL=1`), **Volume** e **Declinação magnética** (padrão `-21,5°` para São Paulo) em **Configurações** (o volume dá prévia sonora ao girar; volume `0` silencia todos os sons).
 4. Configure **Configurações → Orientação IMU** (se a placa ICM-20948 não estiver na posição padrão) — veja a seção abaixo.
 5. Execute **Configurações → Calibrar bússola** girando o aparelho em formato de **8** em todas as direções por ~20 s para salvar offsets/escalas na NVS (sempre recalibre após mudar a orientação da IMU).
 
@@ -233,7 +227,7 @@ O firmware usa o seguinte **referencial lógico do aparelho** (regra da mão dir
 - **`+Y`**: aponta para a **esquerda da tela**;
 - **`+Z`**: aponta **para cima** (saindo perpendicularmente da tela).
 
-A placa do ICM-20948 pode ser fixada em qualquer uma das **24 orientações de 90°** dentro da caixa (padrão em `src/config.h`: `IMU_MOUNT_DEFAULT = 0` / `PLACA_PADRAO`, sobrescrito pela NVS). O remapeamento é aplicado ao acelerômetro, giroscópio e magnetômetro (já após a correção interna Y/Z do AK09916) antes de qualquer cálculo de rumo, inclinação ou queda.
+A placa do ICM-20948 pode ser fixada em qualquer uma das **24 orientações de 90°** dentro da caixa (padrão em `src/config.h`: `IMU_MOUNT_DEFAULT = 0` / `PLACA_PADRAO`, sobrescrito pela NVS). O remapeamento é aplicado ao acelerômetro, giroscópio e magnetômetro (já após a correção interna Y/Z do AK09916) antes de qualquer cálculo de rumo ou inclinação.
 
 **Como configurar pelo modo assistido (recomendado):**
 1. Abra **Configurações → Orientacao IMU → Modo assistido (2 passos)**.
@@ -253,17 +247,13 @@ Com `-DDEBUG_LOG=1`, você pode operar e inspecionar o aparelho pelo monitor ser
 
 | Comando | Ação |
 |---|---|
-| `status` | Exibe estado de `lora`, `imu` (e endereço), `mag`, `bme` (e endereço), `cc1101`, SOS, último contato, RSSI e distância/rumo até o amigo |
+| `status` | Exibe estado de `lora`, `imu` (e endereço), `mag`, `bme` (e endereço), `cc1101`, último contato, RSSI e distância/rumo até o amigo |
 | `sensors` | Exibe detalhes do ICM-20948 (orientação, bússola, calibração, declinação), BME280 (temp, umidade, pressão, tendência 3 h, altitude barométrica) e rumo atual + fonte |
 | `imu axes` | Mostra a orientação atual e, a 1 Hz (até apertar Enter), aceleração remapeada `(ax, ay, az)` em `g` e rumo para conferir a montagem |
 | `gps` | Exibe fix, satélites, coordenadas, altitude, velocidade, rumo, hora UTC-3 e bateria |
 | `ping` | Envia um `PING` ao outro aparelho |
 | `msg <texto>` | Envia uma mensagem curta (até 48 caracteres ASCII) |
 | `pos <lat> <lon>` | Envia uma posição manual (útil para testar em ambiente fechado sem fix GPS) |
-| `sos [<lat> <lon>]` | Inicia SOS imediatamente (usa sua posição atual se lat/lon forem omitidos) |
-| `cancel` | Cancela seu SOS ativo (`SOSOFF`) |
-| `vi` | Envia confirmação `SEEN` para o SOS do amigo |
-| `fall` | Simula uma queda detectada pelo IMU (abre contagem de SOS de 10 s com bipes) |
 
 ---
 
@@ -272,11 +262,11 @@ Com `-DDEBUG_LOG=1`, você pode operar e inspecionar o aparelho pelo monitor ser
 Como o firmware foi desenvolvido e validado com testes nativos antes da montagem física, siga esta ordem ao ligar o hardware pela primeira vez:
 
 1. **Boot & Serial:** conecte o USB, verifique o scan I2C no boot (esperados `0x3C`, `0x68/0x69`, `0x76/0x77`) e rode `status` e `sensors` — confira `lora=ok`, `imu=ok`, `bme=ok`, `cc1101=ok` e leitura de bateria (`gps`). Teste também desconectar ICM ou BME para confirmar que o aparelho continua funcionando mostrando `"--"`.
-2. **LoRa (2 aparelhos):** teste `ping`, `msg ola` e `sos` / `vi` / `cancel` pelo serial; confirme que o `AT+DRSSI1` traz o RSSI e que a tensão no VCC do DX-LR22 se mantém ≥ 5 V durante TX.
-3. **Display, OLED e Encoder:** confirme orientação/cores do ST7789, leitura do OLED `0x3C`, direção do giro do encoder e clique curto/longo.
-4. **Áudio I2S:** teste clique em Configurações (volume 0 deve silenciar clique/mensagem, mas `fall` / SOS do amigo devem tocar alto, sem estalos).
+2. **LoRa (2 aparelhos):** teste `ping`, `msg ola` e `pos` pelo serial; confirme que o `AT+DRSSI1` traz o RSSI e que a tensão no VCC do DX-LR22 se mantém ≥ 5 V durante TX.
+3. **Display, OLED e Encoder:** confirme orientação/cores do ST7789, leitura do OLED `0x3C`, direção do giro do encoder, clique curto e toque longo (≥ 2 s volta ao menu principal).
+4. **Áudio I2S:** teste clique em Configurações e recebimento de mensagem (volume `0` deve silenciar todos os sons; volume > 0 deve tocar limpo, sem estalos).
 5. **Mapa e microSD:** insira o cartão FAT32 com `/tiles/`, abra **Mapa**, teste zoom, remova/reinsira o cartão e confira a gravação de `/tracks/*.gpx` após obter fix GPS ao ar livre.
-6. **IMU e Bússola (ICM-20948):** execute **Configurações → Calibrar bússola** girando em 8 por 20 s, confirme que a seta na tela **Amigo** gira em tempo real parado (sem aviso "rumo antigo") e verifique o rumo com `sensors`. Aguarde o TFT apagar (30 s) e mexa o aparelho (deve acordar via WoM no GPIO 7); simule queda numa almofada e aguarde 30 s imóvel (contagem de SOS) e pegue antes dos 30 s (cancela). Ajuste `kWomThreshold`, `impactG` e `stillBandG` se necessário.
+6. **IMU e Bússola (ICM-20948):** execute **Configurações → Calibrar bússola** girando em 8 por 20 s, confirme que a seta na tela **Amigo** gira em tempo real parado (sem aviso "rumo antigo") e verifique o rumo com `sensors`. Aguarde o TFT apagar (30 s) e mexa o aparelho (deve acordar via WoM no GPIO 7). Ajuste `kWomThreshold` se necessário.
 7. **Barômetro (BME280):** confira temperatura, umidade, pressão e seta de tendência na tela **GPS** e em `sensors`. Ao ar livre com fix bom (`>= 6` satélites, `HDOP <= 2.0`), verifique a calibração automática da altitude barométrica e o envio no pacote `POS`.
 8. **Scanner CC1101:** abra **Scanner**, alterne entre 433 / 868 / 915 MHz, transmita uma mensagem no segundo aparelho em 921,15 MHz para ver o pico subir na faixa de 915 MHz, e confirme que TFT e SD seguem funcionando normalmente após sair da tela.
 
