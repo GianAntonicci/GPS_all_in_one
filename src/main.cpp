@@ -4,6 +4,7 @@
 #include "i2c_bus.h"
 #include "imu.h"
 #include "radio_task.h"
+#include "rtc.h"
 #include "sd_task.h"
 #include "spi_bus.h"
 #include "ui.h"
@@ -25,6 +26,7 @@ void setup() {
   spiBusInit();
   i2cBusInit();
   i2cBusScan();
+  rtcBegin();
   settingsLoad(gSettings);
   imuConfigureCompass(gSettings.magCal, gSettings.magDeclination);
   imuConfigureMount(gSettings.imuMount);

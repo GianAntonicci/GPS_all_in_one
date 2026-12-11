@@ -9,6 +9,7 @@
 #include "gps.h"
 #include "gps_logic.h"
 #include "lora.h"
+#include "rtc.h"
 #include "sd_task.h"
 #include "track_logic.h"
 #include "state.h"
@@ -206,6 +207,7 @@ void radioTask(void*) {
       }
     }
     gpsPoll(millis());
+    rtcPoll(millis());
     batteryPoll(millis());
     recordTrack(trackPolicy, millis());
     {
