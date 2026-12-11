@@ -1,5 +1,5 @@
 #pragma once
-// Teclado em grade 10x5 navegado pelo encoder (ordem de leitura).
+// Teclado em grade 7x7 (modo retrato 240x320) navegado pelo encoder em ordem de leitura.
 #include <cstddef>
 #include <cstdint>
 
@@ -14,6 +14,8 @@ struct Key {
 class KeyboardModel {
  public:
   static constexpr size_t kMax = 48;
+  static constexpr uint8_t kCols = 7;
+  static constexpr uint8_t kRows = 7;
   KeyboardModel();
   size_t keyCount() const { return kKeys; }
   const Key& key(size_t i) const { return keys_[i]; }

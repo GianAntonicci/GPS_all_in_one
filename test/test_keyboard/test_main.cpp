@@ -19,21 +19,35 @@ static size_t findKind(const KeyboardModel& k, KeyKind kind) {
 void test_layout_counts_and_positions() {
   KeyboardModel k;
   TEST_ASSERT_EQUAL(44, k.keyCount());
+  TEST_ASSERT_EQUAL_UINT8(7, KeyboardModel::kCols);
+  TEST_ASSERT_EQUAL_UINT8(7, KeyboardModel::kRows);
   TEST_ASSERT_EQUAL_CHAR('A', k.key(0).ch);
   TEST_ASSERT_EQUAL_UINT8(0, k.key(0).col);
   TEST_ASSERT_EQUAL_UINT8(0, k.key(0).row);
   TEST_ASSERT_EQUAL_CHAR('!', k.key(39).ch);
-  TEST_ASSERT_EQUAL_UINT8(9, k.key(39).col);
-  TEST_ASSERT_EQUAL_UINT8(3, k.key(39).row);
-  TEST_ASSERT_EQUAL(KeyKind::Space, k.key(40).kind);
-  TEST_ASSERT_EQUAL_UINT8(3, k.key(40).span);
-  TEST_ASSERT_EQUAL(KeyKind::Backspace, k.key(41).kind);
-  TEST_ASSERT_EQUAL_UINT8(3, k.key(41).col);
+  TEST_ASSERT_EQUAL_UINT8(4, k.key(39).col);
+  TEST_ASSERT_EQUAL_UINT8(5, k.key(39).row);
+  TEST_ASSERT_EQUAL(KeyKind::Backspace, k.key(40).kind);
+  TEST_ASSERT_EQUAL_UINT8(5, k.key(40).col);
+  TEST_ASSERT_EQUAL_UINT8(5, k.key(40).row);
+  TEST_ASSERT_EQUAL_UINT8(2, k.key(40).span);
+  TEST_ASSERT_EQUAL(KeyKind::Space, k.key(41).kind);
+  TEST_ASSERT_EQUAL_UINT8(0, k.key(41).col);
+  TEST_ASSERT_EQUAL_UINT8(6, k.key(41).row);
+  TEST_ASSERT_EQUAL_UINT8(2, k.key(41).span);
   TEST_ASSERT_EQUAL(KeyKind::Shift, k.key(42).kind);
-  TEST_ASSERT_EQUAL_UINT8(5, k.key(42).col);
+  TEST_ASSERT_EQUAL_UINT8(2, k.key(42).col);
+  TEST_ASSERT_EQUAL_UINT8(6, k.key(42).row);
+  TEST_ASSERT_EQUAL_UINT8(2, k.key(42).span);
   TEST_ASSERT_EQUAL(KeyKind::Send, k.key(43).kind);
-  TEST_ASSERT_EQUAL_UINT8(7, k.key(43).col);
+  TEST_ASSERT_EQUAL_UINT8(4, k.key(43).col);
+  TEST_ASSERT_EQUAL_UINT8(6, k.key(43).row);
   TEST_ASSERT_EQUAL_UINT8(3, k.key(43).span);
+  // Nenhuma tecla pode ultrapassar kCols
+  for (size_t i = 0; i < k.keyCount(); ++i) {
+    TEST_ASSERT_TRUE(k.key(i).col + k.key(i).span <= KeyboardModel::kCols);
+    TEST_ASSERT_TRUE(k.key(i).row < KeyboardModel::kRows);
+  }
   TEST_ASSERT_TRUE(k.upper());
 }
 

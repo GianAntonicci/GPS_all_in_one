@@ -3,17 +3,27 @@
 #include <cctype>
 
 namespace {
-const char* const kRows[4] = {"ABCDEFGHIJ", "KLMNOPQRST", "UVWXYZ0123", "456789.,?!"};
+const char* const kCharRows[6] = {
+    "ABCDEFG",
+    "HIJKLMN",
+    "OPQRSTU",
+    "VWXYZ01",
+    "2345678",
+    "9.,?!",
+};
 }  // namespace
 
 KeyboardModel::KeyboardModel() {
   size_t n = 0;
-  for (uint8_t r = 0; r < 4; ++r)
-    for (uint8_t c = 0; c < 10; ++c) keys_[n++] = Key{KeyKind::Char, kRows[r][c], c, r, 1};
-  keys_[n++] = Key{KeyKind::Space, ' ', 0, 4, 3};
-  keys_[n++] = Key{KeyKind::Backspace, 0, 3, 4, 2};
-  keys_[n++] = Key{KeyKind::Shift, 0, 5, 4, 2};
-  keys_[n++] = Key{KeyKind::Send, 0, 7, 4, 3};
+  for (uint8_t r = 0; r < 6; ++r) {
+    for (uint8_t c = 0; kCharRows[r][c] != 0; ++c) {
+      keys_[n++] = Key{KeyKind::Char, kCharRows[r][c], c, r, 1};
+    }
+  }
+  keys_[n++] = Key{KeyKind::Backspace, 0, 5, 5, 2};
+  keys_[n++] = Key{KeyKind::Space, ' ', 0, 6, 2};
+  keys_[n++] = Key{KeyKind::Shift, 0, 2, 6, 2};
+  keys_[n++] = Key{KeyKind::Send, 0, 4, 6, 3};
   clear();
 }
 
