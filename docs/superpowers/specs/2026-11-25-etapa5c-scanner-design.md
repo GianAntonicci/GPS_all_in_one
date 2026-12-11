@@ -17,7 +17,7 @@ Permitir inspecionar rapidamente a atividade de RF nas faixas ISM sub-GHz (433, 
 
 ## Decisões minhas, que o usuário pode corrigir
 
-- **Faixas e resolução (60 pontos por faixa, 300 px úteis na tela 320×240):**
+- **Faixas e resolução (60 pontos por faixa, 240 px úteis na tela retrato 240×320, 3 px barra + 1 px espaço):**
   - `433 MHz`: `430,0` a `435,9 MHz` (passo `0,1 MHz`);
   - `868 MHz`: `865,0` a `870,9 MHz` (passo `0,1 MHz`);
   - `915 MHz`: `902,0` a `931,5 MHz` (passo `0,5 MHz` — cobre 902–928 MHz incluindo o canal LoRa 921,15 MHz).
@@ -55,8 +55,8 @@ Permitir inspecionar rapidamente a atividade de RF nas faixas ISM sub-GHz (433, 
   - `void cc1101Sleep()`: sob `spiLock()`, envia `SIDLE` + `SPWD`.
   - Nenhuma função ou strobe de TX (`STX`) existe no módulo.
 - **Tela `ui::drawScanner(TFT_eSprite& f, const ScannerModel& m, bool hwOk)`:**
-  - Cabeçalho com faixa ativa (`433 / 868 / 915 MHz`) e maior pico (`freq + dBm`);
-  - Área de espectro 300×156 px com 60 barras + marcadores de peak-hold + linhas de referência (-100, -80, -60 dBm);
+  - Cabeçalho em 2 linhas com faixa ativa (`433 / 868 / 915 MHz`) e maior pico (`freq + dBm`);
+  - Área de espectro horizontal 240×224 px (ou 214 px com aviso off-band) com 60 barras + marcadores de peak-hold + linhas de referência (-100, -80, -60 dBm);
   - Rodapé com início/meio/fim da faixa e dica `"Giro: faixa  Clique: voltar"`;
   - Quando `!hwOk`: exibe aviso `"CC1101 nao detectado"`.
 - **`src/ui.cpp` e `src/debug_console.cpp`:**

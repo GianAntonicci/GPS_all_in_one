@@ -14,7 +14,7 @@ O dispositivo fica guardado desligado e é ligado quando o usuário precisa se l
 ## Objetivos
 
 - **Tela Mapa** (substitui o "Em breve"):
-  - Tiles `/tiles/{z}/{x}/{y}.jpg` (256×256, slippy map / Web Mercator) num viewport **320×240** (paisagem).
+  - Tiles `/tiles/{z}/{x}/{y}.jpg` (256×256, slippy map / Web Mercator) num viewport **240×320** (retrato).
   - Marcadores: eu e o amigo. Se o amigo estiver fora da tela, aparece uma seta na borda.
   - A trilha da sessão aparece como uma linha.
   - Zoom pelo encoder, só nos níveis presentes no SD.
@@ -105,7 +105,7 @@ O estado novo fica em `SharedState` ou num módulo próprio, como o builder pref
 ### Projeção e viewport
 
 - Projeção Web Mercator padrão: lat/lon → pixel global no zoom z (`256·2^z`). O centro do viewport é o pixel global do centro escolhido.
-- O viewport 320×240 cobre no máximo 3×2 tiles (ou 2×2 alinhado).
+- O viewport 240×320 cobre no máximo 2×3 tiles (ou 2×2 alinhado).
 - **Lógica pura testada no host**, em `lib/map/`:
   - a lista dos tiles visíveis e de onde cada um começa no quadro;
   - a posição de um ponto no quadro.
@@ -242,7 +242,7 @@ Ganha uma linha: `Trilha: gravando (N pts)` / `Trilha: sem cartão` / `Trilha: a
 
 ## Atualizações na spec principal
 
-- Viewport do mapa: 320×240 (paisagem).
+- Viewport do mapa: 240×320 (retrato).
 - Trilha da sessão atual desenhada no mapa.
 - A task `sd` entra na tabela de tasks.
 
