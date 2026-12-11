@@ -36,8 +36,8 @@ Bateria importa: gastar o mínimo enquanto ligados, e zero enquanto guardados.
 ## Restrições
 
 - ESP32-S3-DevKitC-1 N16R8 (16 MB flash QIO, 8 MB PSRAM OPI).
-- TFT 2,0" **ST7789 240x320**, SPI, **sem touch** (`ST7789_DRIVER`,
-  `TFT_WIDTH=240`, `TFT_HEIGHT=320`). OLED SSD1306 128x32 I2C.
+- TFT 2,0" **ST7789 240x320**, SPI, **sem touch e sem pino BL** (`ST7789_DRIVER`,
+  `TFT_WIDTH=240`, `TFT_HEIGHT=320`, `-DUSE_FSPI_PORT=1`, `-DTFT_HAS_BL=0`). Backlight ligado direto no VCC; sleep/wake via `DISPOFF`/`SLPIN` e `SLPOUT`+120 ms+`DISPON`. OLED SSD1306 128x32 I2C.
 - **Hardware ainda não montado.** Toda lógica testável sem hardware
   (protocolo, checksum, haversine/bearing, conversão lat/lon→tile, parser de
   configuração) fica em módulos puros testados no host (`pio test -e native`).
@@ -57,10 +57,10 @@ Bateria importa: gastar o mínimo enquanto ligados, e zero enquanto guardados.
 | Função | GPIO |
 |---|---|
 | SPI SCK / MOSI / MISO | 12 / 11 / 13 (FSPI) |
-| TFT CS / DC / BL | 10 / 9 / 14 (BL com PWM) |
-| TFT RST | ligado ao EN (`TFT_RST=-1`) |
+| TFT CS / DC / BL | 10 / 9 / 14 (`TFT_HAS_BL=0` padrão → GPIO 14 livre; `1` → PWM) |
+| TFT RST | ligado ao RST/EN da placa (`TFT_RST=-1`) |
 | SD CS | 21 |
-| CC1101 CS | 47 (GDO0 não usado; RSSI lido via SPI) |
+| CC1101 CSN | 47 (E07-M1101D 433 MHz via adaptador HW-200 em 3,3 V; `CE`/`IRQ` sem ligação) |
 | I2C SDA / SCL | 8 / 18 (OLED 0x3C, ICM-20948 0x68/0x69, BME280 0x76/0x77) |
 | ICM-20948 INT | 7 |
 | GPS RX / TX (lado ESP) | 44 / 43 — `Serial1`, 9600 |

@@ -81,8 +81,10 @@ A entrega continua chegando por `Delivery{seq, Delivered/Failed}`.
   - sob demanda: entrada, evento ou mudança de estado relevante;
   - 1× por segundo enquanto a tela mostrada tiver relógio ou idades.
   - Máximo de 20 quadros por segundo.
-- **Backlight:** PWM LEDC no GPIO 14. O brilho vem das Configurações (10–100%, passos de 10).
-- **Tela apagada:** após 30 s sem entrada, o backlight vai a 0 e o redesenho para.
+- **Backlight / Energia (`TFT_HAS_BL`):**
+  - `TFT_HAS_BL=0` (padrão — TFT 2,0" ST7789 sem pino BL, backlight direto no VCC, RST no RST/EN): não configura LEDC nem usa o GPIO 14. Ao apagar (30 s), envia `DISPOFF` (`0x28`) + `SLPIN` (`0x10`) sob `spiLock()`; ao acordar, envia `SLPOUT` (`0x11`), aguarda 120 ms sem bloquear a `uiTask` e envia `DISPON` (`0x29`). O item **Brilho** fica oculto em Configurações (preservando o valor da NVS).
+  - `TFT_HAS_BL=1`: PWM LEDC no GPIO 14. O brilho vem das Configurações (10–100%, passos de 10); ao apagar vai a 0.
+- **Tela apagada:** após 30 s sem entrada, a tela apaga e o redesenho para.
 - **Enquanto houver overlay de SOS** (meu SOS ativo, contagem ou SOS do amigo), **a tela não apaga**. Nesta etapa a tela é o único alerta. *(Decisão do builder.)*
 - **Acordar a tela:**
   - O primeiro giro ou clique com a tela apagada **só acorda**: não navega e não clica.
@@ -145,7 +147,7 @@ As fontes nativas do TFT_eSPI (GLCD, Font2 e Font4, com setTextSize) são **ASCI
 - **Configuracoes:**
   - **ID:** edita 2 caracteres [A-Z0-9]. Clicar entra no modo de edição do 1º caractere, girar troca, clicar passa ao 2º e clicar de novo confirma.
     - **Salvar um ID novo reinicia o aparelho** (`ESP.restart()` após "Reiniciando…"), porque o Link guarda o ID no boot.
-  - **Brilho** e **Volume:** clicar entra no modo de edição, girar ajusta em passos de 10 e clicar salva na NVS. O brilho tem efeito imediato.
+  - **Brilho** (exibido apenas com `TFT_HAS_BL=1`) e **Volume:** clicar entra no modo de edição, girar ajusta em passos de 10 e clicar salva na NVS. O brilho tem efeito imediato.
   - **Canal:** só leitura ("921,15 MHz (fixo)").
   - Se houver conflito de ID detectado: aviso em vermelho "ID repetido! Mude o ID".
 - **Mapa e Scanner:** "Em breve (etapa 4)" e "Em breve (etapa 5)", com Voltar.
