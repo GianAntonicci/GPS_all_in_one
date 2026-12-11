@@ -5,9 +5,11 @@
 uint32_t cc1101FreqWord(float mhz);
 int16_t cc1101RssiDbm(uint8_t raw);
 uint16_t rssiToBarHeight(int16_t dbm, uint16_t maxH);
+uint8_t scannerBandIndexForMhz(uint16_t mhz);
 
 struct BandDef {
   const char* label;
+  uint16_t nominalMhz;
   float startMhz;
   float stepMhz;
 };
@@ -20,13 +22,15 @@ class ScannerModel {
   static constexpr int16_t kCeilDbm = -30;
   static constexpr int16_t kPeakDecayDb = 2;
 
-  ScannerModel();
+  explicit ScannerModel(uint16_t hwBandMhz = 433);
   void setBand(uint8_t idx);
   void stepBand(int8_t delta);
   void reset();
 
   uint8_t bandIndex() const { return bandIdx_; }
   const BandDef& band() const;
+  uint16_t hwBandMhz() const { return hwBandMhz_; }
+  bool isOffBand() const;
   uint8_t cursor() const { return cursor_; }
   float binFreqMhz(uint8_t bin) const;
   float nextFreqMhz() const { return binFreqMhz(cursor_); }
@@ -41,6 +45,7 @@ class ScannerModel {
   int16_t peakDbm() const { return peak(peakBin()); }
 
  private:
+  uint16_t hwBandMhz_ = 433;
   uint8_t bandIdx_ = 0;
   uint8_t cursor_ = 0;
   uint32_t sweeps_ = 0;

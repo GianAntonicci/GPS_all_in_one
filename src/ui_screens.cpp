@@ -525,28 +525,61 @@ void drawSettings(TFT_eSprite& f, const SettingsView& v, uint8_t cursor) {
     centered(f, "Clique = voltar", 206, 2, 1, kGrey);
     return;
   }
-  back(f, cursor == 0);
+  const uint8_t count = settingsItemCount(TFT_HAS_BL != 0);
   char b[48];
-  if (v.editing == 1) {
-    snprintf(b, sizeof b, "ID: [%c][%c]  (editando %u/2)", v.id[0], v.id[1] ? v.id[1] : ' ',
-             v.idPos + 1);
-  } else {
-    snprintf(b, sizeof b, "ID: %s", v.id);
+  int16_t y = 28;
+  for (uint8_t i = 0; i < count; ++i) {
+    const SettingsItem item = settingsItemAt(TFT_HAS_BL != 0, i);
+    const bool sel = (cursor == i);
+    switch (item) {
+      case SettingsItem::Back:
+        back(f, sel);
+        break;
+      case SettingsItem::Id:
+        if (v.editing == SettingsItem::Id) {
+          snprintf(b, sizeof b, "ID: [%c][%c]  (editando %u/2)", v.id[0],
+                   v.id[1] ? v.id[1] : ' ', v.idPos + 1);
+        } else {
+          snprintf(b, sizeof b, "ID: %s", v.id);
+        }
+        row(f, y, b, sel, kText, 27);
+        y += 27;
+        break;
+      case SettingsItem::Brightness:
+        snprintf(b, sizeof b, "Brilho: %u%%%s", v.brightness,
+                 v.editing == SettingsItem::Brightness ? "  < girar >" : "");
+        row(f, y, b, sel, kText, 27);
+        y += 27;
+        break;
+      case SettingsItem::Volume:
+        snprintf(b, sizeof b, "Volume: %u%%%s", v.volume,
+                 v.editing == SettingsItem::Volume ? "  < girar >" : "");
+        row(f, y, b, sel, kText, 27);
+        y += 27;
+        break;
+      case SettingsItem::Declination:
+        snprintf(b, sizeof b, "Declinacao: %+.1f deg%s", v.declination,
+                 v.editing == SettingsItem::Declination ? " < girar >" : "");
+        row(f, y, b, sel, kText, 27);
+        y += 27;
+        break;
+      case SettingsItem::CompassCal:
+        snprintf(b, sizeof b, "Calibrar bussola (%s)",
+                 !v.compassOk ? "--" : (v.compassCalibrated ? "ok" : "nao cal."));
+        row(f, y, b, sel, v.compassOk ? kText : kGrey, 27);
+        y += 27;
+        break;
+      case SettingsItem::ImuMount:
+        snprintf(b, sizeof b, "Orientacao IMU: %s", imuMountName(v.imuMount));
+        row(f, y, b, sel, kText, 27);
+        y += 27;
+        break;
+      case SettingsItem::Channel:
+        row(f, y, "Canal: 921,15 MHz (fixo)", sel, kGrey, 27);
+        y += 27;
+        break;
+    }
   }
-  row(f, 28, b, cursor == 1, kText, 27);
-  snprintf(b, sizeof b, "Brilho: %u%%%s", v.brightness, v.editing == 2 ? "  < girar >" : "");
-  row(f, 55, b, cursor == 2, kText, 27);
-  snprintf(b, sizeof b, "Volume: %u%%%s", v.volume, v.editing == 3 ? "  < girar >" : "");
-  row(f, 82, b, cursor == 3, kText, 27);
-  snprintf(b, sizeof b, "Declinacao: %+.1f deg%s", v.declination,
-           v.editing == 4 ? " < girar >" : "");
-  row(f, 109, b, cursor == 4, kText, 27);
-  snprintf(b, sizeof b, "Calibrar bussola (%s)",
-           !v.compassOk ? "--" : (v.compassCalibrated ? "ok" : "nao cal."));
-  row(f, 136, b, cursor == 5, v.compassOk ? kText : kGrey, 27);
-  snprintf(b, sizeof b, "Orientacao IMU: %s", imuMountName(v.imuMount));
-  row(f, 163, b, cursor == 6, kText, 27);
-  row(f, 190, "Canal: 921,15 MHz (fixo)", cursor == 7, kGrey, 27);
   if (v.idConflict) centered(f, "ID repetido! Mude o ID", 228, 2, 1, kRed);
 }
 
@@ -680,12 +713,25 @@ void drawScanner(TFT_eSprite& f, const ScannerModel& m, bool hwOk) {
     f.drawString(pk, SCREEN_W - 8, 17);
   }
 
+  // Aviso discreto quando varrendo fora da faixa otimizada do módulo (ex.: 433 MHz)
+  const bool offBand = m.isOffBand();
+  if (offBand) {
+    char warn[64];
+    snprintf(warn, sizeof warn, "Modulo otimizado p/ %u MHz - sensibilidade reduzida",
+             (unsigned)m.hwBandMhz());
+    f.setTextFont(1);
+    f.setTextSize(1);
+    f.setTextColor(kSel);
+    f.setTextDatum(TC_DATUM);
+    f.drawString(warn, SCREEN_W / 2, 37);
+  }
+
   // Área do espectro: 60 barras x 5 px = 300 px (margem 10 px de cada lado).
   constexpr int16_t kGraphX = 10;
-  constexpr int16_t kGraphY = 40;
+  const int16_t kGraphY = offBand ? 49 : 40;
   constexpr int16_t kGraphW = ScannerModel::kBins * 5;
-  constexpr int16_t kGraphH = 156;
-  constexpr int16_t kBottom = kGraphY + kGraphH;
+  const int16_t kGraphH = offBand ? 147 : 156;
+  const int16_t kBottom = kGraphY + kGraphH;
   const uint16_t kGrid = rgb(0x28, 0x34, 0x42);
   const uint16_t kBar = rgb(0x28, 0xB8, 0x60);
   const uint16_t kBarStrong = rgb(0xF0, 0x60, 0x20);

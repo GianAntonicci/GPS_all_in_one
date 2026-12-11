@@ -24,7 +24,9 @@ Permitir inspecionar rapidamente a atividade de RF nas faixas ISM sub-GHz (433, 
 - **Varredura incremental sem travar a UI:** em vez de varrer os 60 pontos numa chamada bloqueante (~150 ms), a `uiTask` mede um lote pequeno (**4 pontos por iteração**, ~8 ms) apenas quando a tela ativa é `Screen::Scanner`, a tela está acesa e não há overlay de SOS. Isso mantém encoder e overlays de SOS responsivos.
 - **Sleep agressivo:** o CC1101 entra em `SIDLE` + `SPWD` logo após o boot e sempre que sair da tela do Scanner, apagar a tela ou abrir um overlay de SOS.
 - **Peak-hold com decaimento:** cada barra mostra o RSSI atual e uma marca de pico (peak-hold) que decai lentamente (~2 dB por varredura completa), com destaque no cabeçalho para a frequência e dBm do maior pico da faixa.
-- **Módulo ausente:** se o CC1101 não responder no boot (`VERSION` inválido ou timeout de MISO), grava `state().cc1101Ok = false`, registra no log e a tela Scanner mostra `"CC1101 nao detectado"` sem travar o aparelho.
+- **Módulo real (Ebyte E07-M1101D V2.0 433 MHz + adaptador HW-200):** alimentado em 3,3 V (o regulador AMS1117 do HW-200 precisa de 5 V; em 3,3 V o VCC passa direto). Pinagem HW-200 → ESP32-S3: `SCK`→12, `MO`→11, `M1/MISO`→13, `CSN`→47, `CE` (GDO0) e `IRQ` (GDO2) sem ligação.
+- **Flag `CC1101_BAND_MHZ` (padrão `433` em `src/config.h`):** o scanner abre por padrão na faixa da flag. Nas outras faixas (`868`/`915`), exibe o aviso discreto `"Modulo otimizado p/ 433 MHz - sensibilidade reduzida"` na tela.
+- **Diagnóstico no boot:** `cc1101Begin()` loga o valor lido do registrador `VERSION` (`0x31`); se vier `0x00`, `0xFF` ou falhar o reset/leitura, loga `"CC1101 nao responde: confira SCK/MOSI/MISO/CSN e 3,3 V"`, grava `state().cc1101Ok = false` e a tela Scanner mostra `"CC1101 nao detectado"` sem travar o aparelho.
 - **Limpeza do `platformio.ini`:** remove `lsatan/SmartRC-CC1101-Driver-Lib` já que o driver mínimo próprio substitui seu uso.
 
 ## Abordagens consideradas

@@ -6,9 +6,9 @@ namespace {
 
 constexpr double kXoscMhz = 26.0;
 constexpr BandDef kBands[ScannerModel::kBandCount] = {
-    {"433 MHz", 430.0f, 0.1f},
-    {"868 MHz", 865.0f, 0.1f},
-    {"915 MHz", 902.0f, 0.5f},
+    {"433 MHz", 433, 430.0f, 0.1f},
+    {"868 MHz", 868, 865.0f, 0.1f},
+    {"915 MHz", 915, 902.0f, 0.5f},
 };
 
 }  // namespace
@@ -34,7 +34,21 @@ uint16_t rssiToBarHeight(int16_t dbm, uint16_t maxH) {
   return static_cast<uint16_t>((num + span / 2) / span);
 }
 
-ScannerModel::ScannerModel() { reset(); }
+uint8_t scannerBandIndexForMhz(uint16_t mhz) {
+  for (uint8_t i = 0; i < ScannerModel::kBandCount; ++i) {
+    if (kBands[i].nominalMhz == mhz) return i;
+  }
+  return 0;
+}
+
+ScannerModel::ScannerModel(uint16_t hwBandMhz) {
+  const uint8_t idx = scannerBandIndexForMhz(hwBandMhz);
+  hwBandMhz_ = kBands[idx].nominalMhz;
+  bandIdx_ = idx;
+  reset();
+}
+
+bool ScannerModel::isOffBand() const { return kBands[bandIdx_].nominalMhz != hwBandMhz_; }
 
 void ScannerModel::setBand(uint8_t idx) {
   bandIdx_ = idx % kBandCount;

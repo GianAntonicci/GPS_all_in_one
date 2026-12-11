@@ -18,10 +18,10 @@ Firmware completo em **PlatformIO (Arduino / FreeRTOS)** para um par de disposit
   - **Mensagens:** 6 mensagens rápidas pré-definidas, teclado na tela pelo encoder e histórico com status de entrega (pendente / entregue / falhou + reenvio).
   - **Mapa offline:** tiles 256×256 do cartão microSD (`/tiles/{z}/{x}/{y}.jpg`) com cache LRU em PSRAM (~24 tiles), sua posição (seta orientada pelo rumo unificado), posição do amigo (ou seta na borda se fora da tela), linha da trilha da sessão e zoom pelo encoder.
   - **GPS:** coordenadas, altitude barométrica calibrada pelo GPS (com fallback para altitude GPS), velocidade, satélites, HDOP, temperatura, umidade, pressão com seta de tendência (`↑ / → / ↓`) e alerta de queda rápida (`> 2 hPa` em 3 h), hora local (UTC-3) e estado da gravação GPX.
-  - **Scanner CC1101 (somente RX):** espectro de 60 barras + peak-hold nas faixas **433**, **868** e **915 MHz**; entra em sleep (`SIDLE` + `SPWD`) fora da tela.
-  - **Configurações:** ID do aparelho (2 caracteres), brilho do TFT, volume, declinação magnética (padrão `-21,5°` para São Paulo), modo **Calibrar bússola** (girar em 8 por ~20 s) e **Orientação da IMU** (preset manual entre 24 rotações ou modo assistido em 2 passos), salvos na NVS; canal LoRa exibido apenas para leitura.
+  - **Scanner CC1101 (somente RX):** espectro de 60 barras + peak-hold nas faixas **433**, **868** e **915 MHz** (abre por padrão na faixa de `CC1101_BAND_MHZ`, padrão `433` para o E07-M1101D 433 MHz, exibindo aviso discreto nas demais faixas); entra em sleep (`SIDLE` + `SPWD`) fora da tela.
+  - **Configurações:** ID do aparelho (2 caracteres), brilho do TFT (exibido apenas com `TFT_HAS_BL=1`), volume, declinação magnética (padrão `-21,5°` para São Paulo), modo **Calibrar bússola** (girar em 8 por ~20 s) e **Orientação da IMU** (preset manual entre 24 rotações ou modo assistido em 2 passos), salvos na NVS; canal LoRa exibido apenas para leitura.
   - **OLED sempre ligado:** hora local, bateria %, satélites, barra de sinal/idade do amigo, ícone de mensagem nova e avisos de SOS.
-  - **Economia de energia:** TFT apaga após 30 s sem interação e acorda por encoder, movimento (IMU) ou mensagem/SOS recebido.
+  - **Economia de energia:** TFT apaga após 30 s sem interação (`DISPOFF` + `SLPIN` com `TFT_HAS_BL=0`, ou PWM 0 no GPIO 14 com `TFT_HAS_BL=1`) e acorda por encoder, movimento (IMU) ou mensagem/SOS recebido.
 - **Trilha GPX (`/tracks/AAAAMMDD_HHMMSS.gpx`):** grava ponto a cada 10 s ou 20 m com flush e fechamento válido de XML a cada ponto (resiste a corte abrupto de energia).
 - **Áudio I2S (MAX98357A):** tons gerados em software com rampa anti-estalo; **todos os sons de SOS ignoram o volume** e tocam alto mesmo com volume em 0.
 - **IMU 9DoF (ICM-20948) + Barômetro (BME280):** autodetecção I2C com scan no boot (cada sensor ausente é tolerado e exibe `"--"`). O ICM-20948 acorda o TFT por movimento (WoM no GPIO 7), mantém detecção de queda **sempre ativa** (pico ≥ 3 g → 1,5 s de assentamento → 30 s de imobilidade → contagem de SOS) e fornece bússola com compensação de inclinação (AK09916). O BME280 mede temperatura, umidade, pressão (tendência de 3 h) e altitude barométrica a cada 5 s.
@@ -34,14 +34,14 @@ Firmware completo em **PlatformIO (Arduino / FreeRTOS)** para um par de disposit
 | Componente | Modelo / Especificação |
 |---|---|
 | MCU | **ESP32-S3-DevKitC-1 N16R8** (16 MB Flash QIO, 8 MB PSRAM OPI) |
-| Display principal | TFT 2,0" **ST7789** 240×320 SPI (sem touch) |
+| Display principal | TFT 2,0" **ST7789** 240×320 SPI sem touch e **sem pino BL** (somente CS, DC, RST, SDA, SCL, VCC, GND; backlight ligado direto no VCC) |
 | Display de status | OLED **SSD1306** 128×32 I2C (`0x3C`) |
 | Rádio LoRa | **DX-LR22-900T22D** (UART transparente, 915 MHz, 22 dBm) |
 | GPS | **NEO-6M** (UART 9600 bps) |
 | IMU / Bússola | **ICM-20948** 9DoF I2C (`0x68` ou `0x69`, autodetectado) com pino INT |
 | Barômetro / Clima | **BME280** I2C (`0x76` ou `0x77`, autodetectado) |
 | Áudio | Amplificador I2S **MAX98357A** + alto-falante (pino `SD` ligado a `VIN`) |
-| Scanner RF | **CC1101** SPI (somente recepção; `GDO0` não utilizado) |
+| Scanner RF | **CC1101 Ebyte E07-M1101D V2.0 (433 MHz)** + adaptador **HW-200** alimentado em **3,3 V** (o regulador AMS1117 do adaptador precisa de 5 V; em 3,3 V o pino VCC passa direto e funciona; somente RX) |
 | Armazenamento | Leitor **microSD** SPI (cartão formatado em FAT32) |
 | Entrada | **Encoder rotativo** com botão (A / B / SW) |
 | Alimentação | Bateria Li-ion 1S + **chave física** de corte + **boost 5 V** para o DX-LR22 + divisor resistivo **100k/100k** no ADC |
@@ -55,9 +55,9 @@ Definida em [src/config.h](src/config.h):
 | Função | GPIO | Observações |
 |---|---|---|
 | SPI `SCK` / `MOSI` / `MISO` | `12` / `11` / `13` | Barramento FSPI compartilhado (TFT, SD, CC1101) |
-| TFT `CS` / `DC` / `BL` | `10` / `9` / `14` | `TFT_RST` ligado ao `EN` (`-1`); `BL` com PWM |
+| TFT `CS` / `DC` / `BL` | `10` / `9` / `14` *(livre se `TFT_HAS_BL=0`)* | `TFT_RST` ligado ao `RST/EN` da placa (`TFT_RST=-1`); com `TFT_HAS_BL=0` (padrão) o GPIO `14` fica livre e o display usa `DISPOFF`/`SLPIN` |
 | microSD `CS` | `21` | Compartilha FSPI sob mutex `spiLock()` |
-| CC1101 `CS` | `47` | Compartilha FSPI; somente RX (`GDO0` não usado) |
+| CC1101 `CSN` | `47` | Compartilha FSPI via adaptador HW-200; somente RX (`CE`/`IRQ` sem ligação) |
 | I2C `SDA` / `SCL` | `8` / `18` | Compartilhado (OLED `0x3C`, ICM-20948 `0x68/0x69`, BME280 `0x76/0x77`) sob `i2cLock()` |
 | ICM-20948 `INT` | `7` | Interrupção Wake-on-Motion (ativo alto, latched) |
 | GPS `RX` / `TX` (lado ESP) | `44` / `43` | `Serial1`, 9600 bps |
@@ -68,6 +68,25 @@ Definida em [src/config.h](src/config.h):
 | Bateria (`ADC1`) | `1` | Divisor 100k/100k (Li-ion 1S) |
 
 *Pinos evitados propositalmente:* `0, 3, 45, 46` (strapping), `19, 20` (USB CDC / logs), `26–37` (Flash/PSRAM OPI), `38, 48` (LED RGB).
+
+#### Adaptador HW-200 (pinagem nRF24) → ESP32-S3 (CC1101 E07-M1101D)
+
+| Pino no HW-200 | Sinal no E07-M1101D | ESP32-S3 | Observações |
+|---|---|---|---|
+| `VCC` | `VCC` | `3V3` | Em 3,3 V o VCC passa direto pelo adaptador (o AMS1117 exige 5 V) |
+| `GND` | `GND` | `GND` | Terra comum |
+| `SCK` | `SCLK` | GPIO `12` | FSPI SCK compartilhado |
+| `MO` | `SI` (MOSI) | GPIO `11` | FSPI MOSI compartilhado |
+| `M1` | `SO` (MISO) | GPIO `13` | FSPI MISO compartilhado |
+| `CSN` | `CSN` | GPIO `47` | Chip Select dedicado |
+| `CE` | `GDO0` | *sem ligação* | Não utilizado (somente RX via registrador RSSI) |
+| `IRQ` | `GDO2` | *sem ligação* | Não utilizado |
+
+### Bancada com fonte
+
+Ao alimentar o protótipo em bancada com fonte de bancada (sem cabo USB conectado):
+- **ESP32-S3 e periféricos 3,3 V:** alimente **3,3 V direto no pino `3V3`** da placa (o pino `5V` do DevKitC-1 não fornece 5 V sem USB conectado).
+- **Rádio LoRa DX-LR22:** alimente em **5 V separado** (com GND comum e capacitores de 100 µF + 0,1 µF junto ao VCC) para garantir os 22 dBm em TX.
 
 ---
 
@@ -99,7 +118,7 @@ O firmware separa **lógica pura testável no host** (`lib/`, sem dependência d
 │   ├── imu/                # FallDetector, bússola (tilt/cal/rumo) e mount (24 orientações + assistido)
 │   ├── env/                # BaroAltimeter (calibração GPS + EMA) e PressureHistory (3 h)
 │   └── scanner/            # Frequência 26 MHz, RSSI dBm e ScannerModel
-├── test/                   # 26 suítes Unity (274 testes rodando no PC)
+├── test/                   # 27 suítes Unity (281 testes rodando no PC)
 ├── tools/                  # Script Python para converter tiles de mapa (JPEG baseline)
 └── docs/                   # Guia de mapas offline, specs de design e planos
 ```
@@ -137,7 +156,7 @@ cd GPS_all_in_one
 pio test -e native
 ```
 
-Executa todas as 26 suítes (`274` testes) validando protocolo LoRa, SOS, GPS, bateria, UI, mapa, GPX, áudio, detector de queda, bússola, orientação da IMU, barômetro e scanner.
+Executa todas as 27 suítes (`281` testes) validando protocolo LoRa, SOS, GPS, bateria, UI, energia do display, mapa, GPX, áudio, detector de queda, bússola, orientação da IMU, barômetro e scanner.
 
 ### 4. Compilar o firmware para o ESP32-S3
 
@@ -154,7 +173,10 @@ pio run -e esp32s3 -t upload
 pio device monitor -b 115200
 ```
 
-> **Dicas de build (`platformio.ini`):**
+> **Dicas de build (`platformio.ini` e `src/config.h`):**
+> - `-DUSE_FSPI_PORT=1` em [platformio.ini](platformio.ini) é **obrigatório no ESP32-S3** para que o `TFT_eSPI` use o periférico FSPI correto (corrige crash `StoreProhibited` em `TFT_eSPI::begin_tft_write`).
+> - `TFT_HAS_BL` (padrão `0` em [platformio.ini](platformio.ini) / [src/config.h](src/config.h)): com `0`, não usa LEDC nem toca no GPIO 14, oculta "Brilho" em Configurações e apaga/acorda o ST7789 por `DISPOFF`/`SLPIN` e `SLPOUT` + 120 ms + `DISPON`. Troque para `-DTFT_HAS_BL=1` (e adicione `-DTFT_BL=14 -DTFT_BACKLIGHT_ON=HIGH`) se usar um TFT com pino BL ligado ao GPIO 14.
+> - `CC1101_BAND_MHZ` (padrão `433` em [src/config.h](src/config.h)): define a faixa inicial do Scanner e a faixa otimizada do módulo RF (`433`, `868` ou `915`). Nas outras faixas, a tela exibe aviso de sensibilidade reduzida.
 > - `LORA_CHANNEL_HEX` em [src/config.h](src/config.h) define o canal LoRa fixo de fábrica (`"47"` = 921,15 MHz). **Os dois aparelhos precisam ser gravados com o mesmo valor.**
 > - Para desativar logs de debug em produção, troque `-DDEBUG_LOG=1` por `-DDEBUG_LOG=0` em [platformio.ini](platformio.ini).
 > - Para isolar o cartão SD durante testes de bancada, adicione `-DENABLE_SD=0` em `build_flags`.
