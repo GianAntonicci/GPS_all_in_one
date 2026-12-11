@@ -24,6 +24,9 @@
 // ---- SD e CC1101 ----
 #define PIN_SD_CS     21
 #define PIN_CC1101_CS 47
+#ifndef CC1101_BAND_MHZ
+#define CC1101_BAND_MHZ 433   // faixa otimizada do módulo (E07-M1101D 433 MHz)
+#endif
 #ifndef ENABLE_SD
 #define ENABLE_SD 1          // 0 = SD desligado (isolar problemas no hardware)
 #endif

@@ -62,7 +62,7 @@ uint32_t gSeenAt = 0;
 bool gSeenEver = false;
 bool gDirty = true;
 AudioCues gCues;
-ScannerModel gScanner;
+ScannerModel gScanner(CC1101_BAND_MHZ);
 bool gScannerActive = false;
 bool gMapPending = false;  // a tela Mapa ainda tem tile para carregar
 bool gScreenWasOn = true;
@@ -414,7 +414,9 @@ void onScreenInput(int8_t d, Gesture g, uint32_t now) {
         gSetView.mountMode = 0;
         gSetView.mountMenuIdx = 0;
       }
-      if (kTargets[i] == Screen::Scanner) gScanner.reset();
+      if (kTargets[i] == Screen::Scanner) {
+        gScanner.setBand(scannerBandIndexForMhz(CC1101_BAND_MHZ));
+      }
       push(kTargets[i]);
       break;
     }

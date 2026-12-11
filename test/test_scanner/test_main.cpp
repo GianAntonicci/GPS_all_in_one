@@ -82,6 +82,36 @@ void test_peak_hold_and_decay() {
   TEST_ASSERT_EQUAL_INT16(-100, m.rssi(10));
 }
 
+void test_default_band_from_flag_and_off_band_warning() {
+  TEST_ASSERT_EQUAL_UINT8(0, scannerBandIndexForMhz(433));
+  TEST_ASSERT_EQUAL_UINT8(1, scannerBandIndexForMhz(868));
+  TEST_ASSERT_EQUAL_UINT8(2, scannerBandIndexForMhz(915));
+  TEST_ASSERT_EQUAL_UINT8(0, scannerBandIndexForMhz(315));  // fallback para 433
+
+  ScannerModel m433(433);
+  TEST_ASSERT_EQUAL_UINT16(433, m433.hwBandMhz());
+  TEST_ASSERT_EQUAL_UINT8(0, m433.bandIndex());
+  TEST_ASSERT_FALSE(m433.isOffBand());
+
+  m433.stepBand(1);  // 868 MHz
+  TEST_ASSERT_EQUAL_UINT8(1, m433.bandIndex());
+  TEST_ASSERT_TRUE(m433.isOffBand());
+
+  m433.stepBand(1);  // 915 MHz
+  TEST_ASSERT_EQUAL_UINT8(2, m433.bandIndex());
+  TEST_ASSERT_TRUE(m433.isOffBand());
+
+  m433.stepBand(1);  // volta para 433 MHz
+  TEST_ASSERT_FALSE(m433.isOffBand());
+
+  ScannerModel m915(915);
+  TEST_ASSERT_EQUAL_UINT16(915, m915.hwBandMhz());
+  TEST_ASSERT_EQUAL_UINT8(2, m915.bandIndex());
+  TEST_ASSERT_FALSE(m915.isOffBand());
+  m915.setBand(0);
+  TEST_ASSERT_TRUE(m915.isOffBand());
+}
+
 int main() {
   UNITY_BEGIN();
   RUN_TEST(test_freq_word_known_frequencies);
@@ -90,5 +120,6 @@ int main() {
   RUN_TEST(test_band_frequencies);
   RUN_TEST(test_band_switching_wraps_and_resets);
   RUN_TEST(test_peak_hold_and_decay);
+  RUN_TEST(test_default_band_from_flag_and_off_band_warning);
   return UNITY_END();
 }

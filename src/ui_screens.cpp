@@ -713,12 +713,25 @@ void drawScanner(TFT_eSprite& f, const ScannerModel& m, bool hwOk) {
     f.drawString(pk, SCREEN_W - 8, 17);
   }
 
+  // Aviso discreto quando varrendo fora da faixa otimizada do módulo (ex.: 433 MHz)
+  const bool offBand = m.isOffBand();
+  if (offBand) {
+    char warn[64];
+    snprintf(warn, sizeof warn, "Modulo otimizado p/ %u MHz - sensibilidade reduzida",
+             (unsigned)m.hwBandMhz());
+    f.setTextFont(1);
+    f.setTextSize(1);
+    f.setTextColor(kSel);
+    f.setTextDatum(TC_DATUM);
+    f.drawString(warn, SCREEN_W / 2, 37);
+  }
+
   // Área do espectro: 60 barras x 5 px = 300 px (margem 10 px de cada lado).
   constexpr int16_t kGraphX = 10;
-  constexpr int16_t kGraphY = 40;
+  const int16_t kGraphY = offBand ? 49 : 40;
   constexpr int16_t kGraphW = ScannerModel::kBins * 5;
-  constexpr int16_t kGraphH = 156;
-  constexpr int16_t kBottom = kGraphY + kGraphH;
+  const int16_t kGraphH = offBand ? 147 : 156;
+  const int16_t kBottom = kGraphY + kGraphH;
   const uint16_t kGrid = rgb(0x28, 0x34, 0x42);
   const uint16_t kBar = rgb(0x28, 0xB8, 0x60);
   const uint16_t kBarStrong = rgb(0xF0, 0x60, 0x20);

@@ -128,9 +128,17 @@ bool cc1101Begin() {
   uint8_t ver = 0;
   if (ok) ok = readStatusLocked(kStatVersion, ver);
 
-  if (!ok || (ver != 0x14 && ver != 0x04)) {
+  if (!ok || ver == 0x00 || ver == 0xFF) {
     spiUnlock();
-    LOGE("CC1101 nao respondeu (ok=%d ver=0x%02X)", ok ? 1 : 0, ver);
+    LOGI("CC1101 VERSION=0x%02X", ver);
+    LOGE("CC1101 nao responde: confira SCK/MOSI/MISO/CSN e 3,3 V");
+    setCc1101State(false);
+    return false;
+  }
+
+  if (ver != 0x14 && ver != 0x04) {
+    spiUnlock();
+    LOGE("CC1101 VERSION inesperado: 0x%02X", ver);
     setCc1101State(false);
     return false;
   }
