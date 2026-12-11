@@ -7,7 +7,6 @@
 #include "msg_history.h"
 #include "scanner_model.h"
 #include "settings_menu.h"
-#include "sos_overlay.h"
 #include "state.h"
 
 namespace ui {
@@ -58,9 +57,6 @@ struct SettingsView {
 // cursor: índice mapeado por settingsItemAt(TFT_HAS_BL != 0, cursor)
 void drawSettings(TFT_eSprite& f, const SettingsView& v, uint8_t cursor);
 
-void drawOverlay(TFT_eSprite& f, Overlay o, const SharedState& s, uint8_t countdownLeft,
-                 uint32_t now);
-void drawMineStrip(TFT_eSprite& f, bool countdown, uint8_t left, SosState mine);
 void drawBanner(TFT_eSprite& f, const char* text);
 
 }  // namespace ui

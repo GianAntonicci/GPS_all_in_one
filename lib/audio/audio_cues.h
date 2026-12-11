@@ -2,9 +2,11 @@
 // Decide quando tocar cada som a partir do estado da UI (chamado a cada iteração).
 #include <cstdint>
 #include "input_logic.h"
-#include "lora_link.h"
-#include "sos_overlay.h"
 #include "tone_seq.h"
+
+// Stubs temporários até a Etapa 4 remover os cues de SOS.
+enum class Overlay : uint8_t { None, Countdown, Sending, Received, Seen, PeerSos };
+enum class SosState : uint8_t { Idle, Sending, Received, Seen };
 
 struct CueInput {
   Overlay top;

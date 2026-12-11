@@ -133,11 +133,6 @@ void handleCmd(Link& link, const RadioCmd& c, uint32_t now) {
     case RadioCmdKind::Pos:
       link.sendPos(c.lat, c.lon, c.alt, myPos().bat, now);
       break;
-    case RadioCmdKind::SosStart:
-    case RadioCmdKind::SosCancel:
-    case RadioCmdKind::SosUpdate:
-    case RadioCmdKind::Seen:
-      break;  // removido na Etapa 2
   }
 }
 

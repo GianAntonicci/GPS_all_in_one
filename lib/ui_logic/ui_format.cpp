@@ -70,10 +70,6 @@ void oledLines(const OledInput& in, char* l1, char* l2, size_t cap) {
 
   if (!in.loraOk) { snprintf(l2, cap, "LORA ERRO"); return; }
   if (in.idConflict) { snprintf(l2, cap, "ID REPETIDO"); return; }
-  if (in.peerSos) { snprintf(l2, cap, "%s", in.blinkPhase ? "AMIGO SOS!" : ""); return; }
-  if (in.mySos == SosState::Sending) { snprintf(l2, cap, "SOS ENVIANDO"); return; }
-  if (in.mySos == SosState::Received) { snprintf(l2, cap, "SOS RECEBIDO"); return; }
-  if (in.mySos == SosState::Seen && in.seenRecent) { snprintf(l2, cap, "SOS VISTO"); return; }
 
   char bars[5] = "----";
   if (in.peerEver) {

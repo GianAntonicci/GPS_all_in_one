@@ -64,11 +64,32 @@ void test_without_bl_millis_wraparound() {
   TEST_ASSERT_TRUE(p.isOn());
 }
 
+void test_wake_policy_timeout_and_wakeup() {
+  WakePolicy w(30000);
+  TEST_ASSERT_TRUE(w.screenOn());
+  w.tick(29999, false);
+  TEST_ASSERT_TRUE(w.screenOn());
+  w.tick(30000, false);
+  TEST_ASSERT_FALSE(w.screenOn());
+  // Qualquer entrada com tela apagada só acorda sem propagar a ação
+  TEST_ASSERT_FALSE(w.onInput(Gesture::Click, false, 31000));
+  TEST_ASSERT_TRUE(w.screenOn());
+  TEST_ASSERT_TRUE(w.onInput(Gesture::Hold2s, false, 32000));
+  w.tick(62000, false);
+  TEST_ASSERT_FALSE(w.screenOn());
+  TEST_ASSERT_FALSE(w.onInput(Gesture::Hold2s, false, 63000));
+  TEST_ASSERT_TRUE(w.screenOn());
+  // keepOn mantém tela acesa
+  w.tick(100000, true);
+  TEST_ASSERT_TRUE(w.screenOn());
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_with_bl_turns_off_and_on_immediately);
   RUN_TEST(test_without_bl_sleep_and_nonblocking_wake_sequence);
   RUN_TEST(test_without_bl_sleep_during_waking_cancels_wake);
   RUN_TEST(test_without_bl_millis_wraparound);
+  RUN_TEST(test_wake_policy_timeout_and_wakeup);
   return UNITY_END();
 }

@@ -134,7 +134,7 @@ void drawTiles(TFT_eSprite& f, const PixelPos& c, bool& pending) {
     const TileKey k{t[i].z, t[i].x, t[i].y};
     int16_t s = gLru.find(k);
     if (s < 0 && !gLru.isMissing(k) && !loaded && gFileBuf && gSlots[0]) {
-      loadTile(t[i]);  // no máximo 1 por quadro: a entrada (SOS) continua respondendo
+      loadTile(t[i]);  // no máximo 1 por quadro: a entrada continua respondendo
       loaded = true;
       s = gLru.find(k);
     }

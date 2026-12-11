@@ -8,8 +8,6 @@
 #include "protocol.h"
 
 enum class Delivery : uint8_t { Delivered, Failed };
-// Mantido temporariamente até a Etapa 2 remover a máquina de SOS do firmware/UI.
-enum class SosState : uint8_t { Idle, Sending, Received, Seen };
 
 struct LinkTiming {
   // SF11/BW125/CR4-8 (336 bit/s): MSG de 48 caracteres ~2,2 s no ar + ACK ~1 s.

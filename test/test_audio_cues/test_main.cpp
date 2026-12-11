@@ -66,7 +66,6 @@ void test_alarm_and_tick_together() {
 void test_gestures() {
   TEST_ASSERT_TRUE(AudioCues::forGesture(Gesture::Click) == Pattern::Click);
   TEST_ASSERT_TRUE(AudioCues::forGesture(Gesture::Hold2s) == Pattern::Hold);
-  TEST_ASSERT_TRUE(AudioCues::forGesture(Gesture::Hold3s) == Pattern::None);
   TEST_ASSERT_TRUE(AudioCues::forGesture(Gesture::None) == Pattern::None);
 }
 

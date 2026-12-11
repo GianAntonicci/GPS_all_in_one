@@ -4,7 +4,6 @@
 #include "baro_logic.h"
 #include "compass.h"
 #include "gps_logic.h"
-#include "lora_link.h"
 #include "mount.h"
 
 struct SharedState {
@@ -19,11 +18,8 @@ struct SharedState {
   uint32_t peerRxMs = 0;   // millis() do último pacote válido do amigo
   bool hasRssi = false;
   int16_t rssi = 0;
-  SosState mySos = SosState::Idle;
-  bool peerSos = false;
   bool idConflict = false;  // outro aparelho usando o mesmo ID: enlace não funciona
   char peerId[3] = "";      // ID do amigo (último pacote válido)
-  uint8_t sosAttempts = 0;  // tentativas do meu SOS atual
 
   // ---- Meu GPS ----
   bool gpsFix = false;      // fix atual válido (idade < 3 s)

@@ -21,11 +21,12 @@ class QuadDecoder {
   int8_t acc_ = 0;
 };
 
-enum class Gesture : uint8_t { None, Click, Hold2s, Hold3s };
+// Hold2s = toque longo (>= 2 s), usado para voltar ao menu principal em qualquer tela.
+enum class Gesture : uint8_t { None, Click, Hold2s };
 
 class ButtonGestures {
  public:
-  static constexpr uint32_t kDebounceMs = 30, kHold2Ms = 2000, kHold3Ms = 3000;
+  static constexpr uint32_t kDebounceMs = 30, kHold2Ms = 2000;
   // `pressed` ativo-alto (o driver inverte o pull-up). Chamar a cada ~5 ms.
   Gesture update(bool pressed, uint32_t now);
   bool pressed() const { return stable_; }
@@ -33,5 +34,5 @@ class ButtonGestures {
  private:
   bool lastRaw_ = false, stable_ = false;
   uint32_t lastChange_ = 0, pressStart_ = 0;
-  bool held2_ = false, held3_ = false;
+  bool held2_ = false;
 };

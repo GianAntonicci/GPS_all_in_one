@@ -2,7 +2,6 @@
 // Formatação de textos da UI e das duas linhas do OLED (ASCII).
 #include <cstddef>
 #include <cstdint>
-#include "lora_link.h"
 
 void fmtDistance(double m, char* out, size_t cap);                 // "850 m", "1,8 km", "23 km"
 void fmtAgeShort(bool known, uint32_t ms, char* out, size_t cap);  // "25s", "12m", "3h", "--"
@@ -28,9 +27,6 @@ struct OledInput {
   bool newMsg;
   bool loraOk;
   bool idConflict;
-  bool peerSos;
-  SosState mySos;
-  bool seenRecent;
   bool blinkPhase;
 };
 

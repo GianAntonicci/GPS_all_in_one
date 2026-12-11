@@ -24,3 +24,28 @@ DisplayPowerCmd DisplayPower::tick(uint32_t nowMs) {
   }
   return DisplayPowerCmd::None;
 }
+
+bool WakePolicy::onInput(Gesture g, bool rotated, uint32_t now) {
+  if (g == Gesture::None && !rotated) return false;
+  if (!on_) {
+    on_ = true;
+    last_ = now;
+    return false;
+  }
+  last_ = now;
+  return true;
+}
+
+void WakePolicy::wake(uint32_t now) {
+  on_ = true;
+  last_ = now;
+}
+
+void WakePolicy::tick(uint32_t now, bool keepOn) {
+  if (keepOn) {
+    on_ = true;
+    last_ = now;
+    return;
+  }
+  if (on_ && now - last_ >= timeout_) on_ = false;
+}

@@ -92,17 +92,19 @@ void test_btn_hold2s_fires_while_pressed() {
   TEST_ASSERT_EQUAL(Gesture::Hold2s, b.update(true, 2000));
 }
 
-void test_btn_hold3s_after_hold2s() {
+void test_btn_hold2s_fires_only_once_while_pressed() {
   ButtonGestures b;
-  int h2 = 0, h3 = 0;
+  int h2 = 0;
   for (uint32_t t = 0; t <= 4000; t += 5) {
     Gesture g = b.update(true, t);
-    h2 += g == Gesture::Hold2s;
-    h3 += g == Gesture::Hold3s;
-    if (g == Gesture::Hold3s) TEST_ASSERT_TRUE(t >= 3000);
+    if (g == Gesture::Hold2s) {
+      ++h2;
+      TEST_ASSERT_TRUE(t >= 2000);
+    } else {
+      TEST_ASSERT_EQUAL(Gesture::None, g);
+    }
   }
   TEST_ASSERT_EQUAL(1, h2);
-  TEST_ASSERT_EQUAL(1, h3);
 }
 
 void test_btn_no_click_after_hold() {
@@ -161,7 +163,7 @@ int main(int, char**) {
   RUN_TEST(test_btn_click);
   RUN_TEST(test_btn_bounce_ignored);
   RUN_TEST(test_btn_hold2s_fires_while_pressed);
-  RUN_TEST(test_btn_hold3s_after_hold2s);
+  RUN_TEST(test_btn_hold2s_fires_only_once_while_pressed);
   RUN_TEST(test_btn_no_click_after_hold);
   RUN_TEST(test_btn_click_after_hold_next_press);
   RUN_TEST(test_quad_dropped_transition_resyncs_at_rest);
