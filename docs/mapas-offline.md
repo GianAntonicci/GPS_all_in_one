@@ -53,7 +53,7 @@ região grande em z16 chega a alguns GB, o que ainda cabe folgado num cartão de
 
 - Na tela **Mapa**, girar o encoder muda o zoom (horário aproxima). O zoom só anda pelos níveis
   presentes no cartão.
-- O clique volta ao menu. Segurar 2 s abre o SOS, como em qualquer tela.
+- O clique curto ou segurar ≥ 2 s volta ao menu principal.
 - O mapa fica centrado em você. Sem fix, centra na última posição salva ou no amigo.
 - Quando o amigo está fora da tela, aparece uma seta na borda com a distância.
 - A linha da trilha mostra o caminho desta sessão. O arquivo GPX fica em `/tracks/` e abre em

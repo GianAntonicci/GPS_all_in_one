@@ -2,75 +2,57 @@
 
 Data: 2026-11-25 · Complementa `2026-11-25-dispositivo-gps-lora-design.md` e `2026-11-25-etapa3-ui-design.md`
 
-A etapa 5 foi dividida em três partes independentes, feitas nesta ordem: **5a áudio**, 5b IMU e 5c scanner CC1101. O áudio vem primeiro porque o alarme é o que mais importa numa emergência e porque a contagem da queda (5b) precisa ser ouvida.
+A etapa 5 foi dividida em três partes independentes, feitas nesta ordem: **5a áudio**, 5b IMU e 5c scanner CC1101.
 
 ## Intenção
 
-Com o aparelho no bolso, ninguém olha a tela. O som precisa avisar:
-
-- que o amigo pediu socorro;
-- que o meu SOS vai sair (contagem);
-- que o meu SOS chegou e foi visto.
+Fornecer retorno sonoro limpo e sem estalos via I2S para interações do encoder e recebimento de mensagens, respeitando sempre o volume configurado pelo usuário.
 
 ## Decisões do usuário
 
 | Tema | Decisão |
 |---|---|
-| Volume no SOS | Os sons de SOS **ignoram o volume** e tocam sempre num nível alto fixo, mesmo com o volume em 0. Clique e mensagem seguem o volume (0 = mudo) |
-| Sons | Os três da spec (clique, mensagem, alarme do SOS do amigo), **mais** os bipes da contagem e os tons de "recebido" e "visto" do meu SOS |
+| Volume | Todos os sons seguem o volume configurado na NVS (`0` = mudo) |
+| Sons | Bipe de clique (`Click`), confirmação de toque longo (`Hold`) e notificação de mensagem recebida (`Message`) |
 | Abordagem | **Task de áudio dedicada**, dona do I2S, com fila de pedidos e sequenciador de padrões puro, testado no host |
 
-## Decisões minhas, que o usuário pode corrigir
+## Decisões de implementação
 
-- Girar o encoder **não** faz som. O clique dá um "tic" curto e o Hold2s dá um bipe de confirmação.
-- O alarme do SOS do amigo toca enquanto o overlay "AMIGO PEDIU SOCORRO" está em cima (`Overlay::PeerSos`). Para quando o usuário clica (envia o "Vi") ou quando o amigo cancela. Toca também com a tela apagada.
+- Girar o encoder **não** faz som. O clique dá um "tic" curto e o `Hold2s` (volta ao menu principal) dá um bipe de confirmação.
 
 ## Abordagens consideradas
 
 - **A. Task de áudio dedicada (escolhida).** Recebe "tocar padrão X" ou "parar" por uma fila e alimenta o I2S. A UI nunca bloqueia.
 - **B. Gerar as amostras na task de UI.** Rejeitada: `i2s_write` bloqueia quando o buffer enche, o que trava o encoder e a tela. Se a UI atrasa, o som sai picotado.
-- **C. Tocar WAV do SD.** Rejeitada: o alarme dependeria do cartão, e a spec pede tons gerados.
+- **C. Tocar WAV do SD.** Rejeitada: dependeria do cartão, e a spec pede tons gerados.
 
 ## Padrões
 
-Os valores são iniciais e ajustáveis em constantes. A prioridade vai de 1 (maior) a 5.
+Os valores são iniciais e ajustáveis em constantes. A prioridade vai de 1 (maior) a 2.
 
 | Padrão | Tons | Repete | Nível | Prioridade |
 |---|---|---|---|---|
-| `PeerAlarm` | 900 Hz 250 ms / 1400 Hz 250 ms | sim, até parar | alto fixo | 1 |
-| `SosSeen` | 1600 Hz 300 ms, pausa 120, 1600 Hz 300 ms | não | alto fixo | 2 |
-| `SosReceived` | 800 → 1200 → 1600 Hz, 120 ms cada | não | alto fixo | 2 |
-| `CountdownFinal` (últimos 3 s) | 2000 Hz 150 ms | não | alto fixo | 3 |
-| `CountdownTick` | 1000 Hz 80 ms | não | alto fixo | 3 |
-| `Message` | 1000 Hz 100 ms, pausa 60, 1500 Hz 100 ms | não | volume | 4 |
-| `Hold` | 1500 Hz 80 ms | não | volume | 5 |
-| `Click` | 2000 Hz 15 ms | não | volume | 5 |
+| `Message` | 1000 Hz 100 ms, pausa 60, 1500 Hz 100 ms | não | volume | 1 |
+| `Hold` | 1500 Hz 80 ms | não | volume | 2 |
+| `Click` | 2000 Hz 15 ms | não | volume | 2 |
 
-- Os bipes da contagem tocam alto porque fazem parte do SOS. Na queda, quem caiu precisa ouvir.
 - **Precedência:**
-  - Um pedido de prioridade menor (número maior) que o padrão tocando é ignorado.
-  - Um pedido de prioridade igual ou maior substitui o atual.
-  - Quando um padrão de uma vez acaba enquanto o alarme deveria tocar, o alarme volta. A UI reafirma o alarme a cada iteração enquanto ele for desejado.
-- `stop(PeerAlarm)` só para o alarme. Os outros padrões terminam sozinhos.
+  - Um pedido de prioridade menor (número maior) que o padrão tocando é ignorado (clique não interrompe mensagem).
+  - Um pedido de prioridade igual ou maior substitui o atual (mensagem interrompe clique).
 
 ## Lógica pura (`lib/audio/`, testada no host)
 
 - **`ToneSequencer`:**
   - `play(Pattern, now)` e `stop(Pattern)`.
-  - `current(now)` retorna `{freqHz, loud}` ou silêncio.
-  - `busy(now)` e `playing()` dizem o que está ativo.
-  - Aplica a precedência e a repetição acima.
-- **`toneAmplitude(volumePct, loud)`:**
-  - `loud` → amplitude fixa alta (~80% da escala).
-  - Senão, a amplitude é proporcional ao volume, com uma curva perceptual simples (quadrática).
+  - `current(now)` retorna `{freqHz}` ou silêncio.
+  - `playing()` diz o que está ativo.
+  - Aplica a precedência acima.
+- **`toneAmplitude(volumePct)`:**
+  - Curva perceptual quadrática (`0..26000`).
   - Volume 0 → 0.
-- **Decisão de quando tocar** (`AudioCues`), alimentada pela UI a cada iteração:
-  - Alarme desejado = `top() == Overlay::PeerSos`.
-  - Bipe da contagem quando o número da contagem muda (`CountdownFinal` se ≤ 3).
-  - `SosReceived` / `SosSeen` na **transição** do meu SOS para Received / Seen.
-  - `Message` num MSG recebido.
-  - `Click` / `Hold` nos gestos.
-  - Com isso, a UI só repassa eventos, e as regras são testadas.
+- **`AudioCues`:**
+  - `forGesture(Gesture)`: mapeia `Click` → `Pattern::Click`, `Hold2s` → `Pattern::Hold`, `None` → `Pattern::None`.
+  - `forMessage()`: retorna `Pattern::Message`.
 
 ## Glue (`src/audio`)
 
@@ -80,7 +62,7 @@ Os valores são iniciais e ajustáveis em constantes. A prioridade vai de 1 (mai
   - pinos BCLK 15, LRC 16, DIN 17;
   - DMA de 4 × 256 frames.
 - Gera seno por tabela, com rampa de ~3 ms no início e no fim de cada tom para não estalar.
-- **Ocioso:** zera o DMA e chama `i2s_stop`. Sem BCLK, o MAX98357A entra em shutdown e gasta menos. Ao chegar um pedido, `i2s_start`.
+- **Ocioso:** zera o DMA, chama `i2s_stop` e dorme em `xQueueReceive(..., portMAX_DELAY)`. Sem BCLK, o MAX98357A entra em shutdown e gasta menos. Ao chegar um pedido, `i2s_start`.
 - **API thread-safe** (fila de 8):
   - `audioBegin(volumePct)`;
   - `audioPlay(Pattern)`;
@@ -92,17 +74,8 @@ Os valores são iniciais e ajustáveis em constantes. A prioridade vai de 1 (mai
 
 - **Host:**
   - sequência de tons e tempos de cada padrão;
-  - repetição do alarme;
-  - precedência (clique não interrompe o alarme, SOS interrompe a mensagem);
-  - o alarme volta após um padrão de uma vez;
-  - amplitude com volume 0 e `loud`;
-  - `AudioCues`: transições do SOS, contagem, MSG e gestos.
+  - precedência (clique não interrompe mensagem; mensagem interrompe clique);
+  - curva de amplitude com volume 0, 50, 100 e clamp > 100;
+  - `AudioCues`: gestos (`Click`, `Hold2s`, `None`) e `Message`.
 - **Firmware:** `pio run -e esp32s3` compila.
-- **Hardware (depois):** ouvir cada padrão; volume 0 silencia o clique mas não o alarme; tela apagada com alarme tocando; sem estalos.
-
-## Deixado ao builder
-
-- Frequências e tempos finos.
-- Forma exata da curva de volume.
-- Tamanho da tabela de seno.
-- Nomes internos.
+- **Hardware (depois):** ouvir cada padrão; volume 0 silencia todos os sons; sem estalos.

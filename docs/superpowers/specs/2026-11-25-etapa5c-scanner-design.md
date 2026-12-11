@@ -21,8 +21,8 @@ Permitir inspecionar rapidamente a atividade de RF nas faixas ISM sub-GHz (433, 
   - `433 MHz`: `430,0` a `435,9 MHz` (passo `0,1 MHz`);
   - `868 MHz`: `865,0` a `870,9 MHz` (passo `0,1 MHz`);
   - `915 MHz`: `902,0` a `931,5 MHz` (passo `0,5 MHz` — cobre 902–928 MHz incluindo o canal LoRa 921,15 MHz).
-- **Varredura incremental sem travar a UI:** em vez de varrer os 60 pontos numa chamada bloqueante (~150 ms), a `uiTask` mede um lote pequeno (**4 pontos por iteração**, ~8 ms) apenas quando a tela ativa é `Screen::Scanner`, a tela está acesa e não há overlay de SOS. Isso mantém encoder e overlays de SOS responsivos.
-- **Sleep agressivo:** o CC1101 entra em `SIDLE` + `SPWD` logo após o boot e sempre que sair da tela do Scanner, apagar a tela ou abrir um overlay de SOS.
+- **Varredura incremental sem travar a UI:** em vez de varrer os 60 pontos numa chamada bloqueante (~150 ms), a `uiTask` mede um lote pequeno (**4 pontos por iteração**, ~8 ms) apenas quando a tela ativa é `Screen::Scanner` e a tela está acesa. Isso mantém o encoder responsivo.
+- **Sleep agressivo:** o CC1101 entra em `SIDLE` + `SPWD` logo após o boot e sempre que sair da tela do Scanner ou apagar a tela.
 - **Peak-hold com decaimento:** cada barra mostra o RSSI atual e uma marca de pico (peak-hold) que decai lentamente (~2 dB por varredura completa), com destaque no cabeçalho para a frequência e dBm do maior pico da faixa.
 - **Módulo real (Ebyte E07-M1101D V2.0 433 MHz + adaptador HW-200):** alimentado em 3,3 V (o regulador AMS1117 do HW-200 precisa de 5 V; em 3,3 V o VCC passa direto). Pinagem HW-200 → ESP32-S3: `SCK`→12, `MO`→11, `M1/MISO`→13, `CSN`→47, `CE` (GDO0) e `IRQ` (GDO2) sem ligação.
 - **Flag `CC1101_BAND_MHZ` (padrão `433` em `src/config.h`):** o scanner abre por padrão na faixa da flag. Nas outras faixas (`868`/`915`), exibe o aviso discreto `"Modulo otimizado p/ 433 MHz - sensibilidade reduzida"` na tela.
@@ -61,7 +61,7 @@ Permitir inspecionar rapidamente a atividade de RF nas faixas ISM sub-GHz (433, 
   - Quando `!hwOk`: exibe aviso `"CC1101 nao detectado"`.
 - **`src/ui.cpp` e `src/debug_console.cpp`:**
   - Chama `cc1101Begin()` na inicialização da `uiTask` (após `displayBegin()`).
-  - Na `Screen::Scanner`: giro chama `stepBand(d)`; clique volta (`pop()`). Enquanto ativa (tela acesa, sem overlay, `cc1101Ok`), mede até 4 pontos por volta do loop e marca `gDirty = true`; ao sair da condição ativa, chama `cc1101Sleep()`.
+  - Na `Screen::Scanner`: giro chama `stepBand(d)`; clique volta (`pop()`). Enquanto ativa (tela acesa e `cc1101Ok`), mede até 4 pontos por volta do loop e marca `gDirty = true`; ao sair da condição ativa, chama `cc1101Sleep()`.
   - `status` no `debug_console` inclui `cc1101=ok/ERRO`.
 
 ## Testes
