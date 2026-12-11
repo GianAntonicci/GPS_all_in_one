@@ -2,7 +2,6 @@
 
 #include <Arduino.h>
 #include <driver/i2s.h>
-#include <atomic>
 #include <cmath>
 #include "config.h"
 
@@ -27,7 +26,6 @@ int16_t gSine[kTable];
 ToneSequencer gSeq;
 uint8_t gVolume = 70;
 bool gRunning = false;
-std::atomic<bool> gAlarmWanted{false};  // estado, não comando: não se perde na fila
 
 void apply(const Cmd& c, uint32_t now) {
   switch (c.kind) {
@@ -79,21 +77,19 @@ void audioTask(void*) {
   for (;;) {
     Cmd c;
     if (!gRunning) {
-      // Parado: dorme até chegar um pedido (acorda a cada 100 ms para ver o alarme).
-      if (xQueueReceive(gQ, &c, pdMS_TO_TICKS(100)) == pdTRUE) apply(c, millis());
-      gSeq.setAlarm(gAlarmWanted, millis());
+      // Parado: dorme até chegar um pedido na fila.
+      if (xQueueReceive(gQ, &c, portMAX_DELAY) == pdTRUE) apply(c, millis());
       if (gSeq.playing() == Pattern::None) continue;
       i2s_start(kPort);
       gRunning = true;
       silentSince = 0;
     }
     while (xQueueReceive(gQ, &c, 0) == pdTRUE) apply(c, millis());
-    gSeq.setAlarm(gAlarmWanted, millis());
 
     const uint32_t now = millis();
     Tone t = gSeq.current(now);
     if (t.freqHz) lastFreq = t.freqHz;  // na rampa de saída continua na mesma frequência
-    const int32_t target = t.freqHz ? toneAmplitude(gVolume, t.loud) : 0;
+    const int32_t target = t.freqHz ? toneAmplitude(gVolume) : 0;
     const uint32_t step = (uint32_t)(((uint64_t)lastFreq * kTable << 16) / kRate);
     const int32_t dg = (target - gain) / kRamp;
     for (uint16_t i = 0; i < kBlock; ++i) {
@@ -139,5 +135,4 @@ void audioPlay(Pattern p) {
   if (p != Pattern::None) send({CmdKind::Play, p, 0});
 }
 void audioStop(Pattern p) { send({CmdKind::Stop, p, 0}); }
-void audioSetAlarm(bool wanted) { gAlarmWanted = wanted; }
 void audioSetVolume(uint8_t pct) { send({CmdKind::Volume, Pattern::None, pct}); }
