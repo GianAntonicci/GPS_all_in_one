@@ -1,6 +1,6 @@
 #pragma once
-// Task do IMU (ICM-20948 em 0x68/0x69, INT no GPIO 7): acorda o TFT por movimento,
-// detecta quedas e calcula o rumo da bússola (AK09916).
+// Task do IMU (ICM-20948 em 0x68/0x69, INT no GPIO 7): acorda o TFT por movimento
+// e calcula o rumo da bússola (AK09916) com compensação de inclinação.
 #include <cstdint>
 #include "compass.h"
 #include "mount.h"

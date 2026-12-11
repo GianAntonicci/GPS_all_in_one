@@ -6,20 +6,19 @@
 #include <atomic>
 #include "bme.h"
 #include "config.h"
-#include "fall_detector.h"
 #include "i2c_bus.h"
 #include "state.h"
 #include "ui.h"
 
 namespace {
 
-constexpr uint32_t kFallSampleMs = 20;      // 50 Hz durante movimento/queda
-constexpr uint32_t kCompassPollMs = 50;     // 20 Hz com TFT aceso / calibração
-constexpr uint32_t kIdleWakeMs = 5000;      // timeout de sono (pronto para sensores periódicos)
+constexpr uint32_t kCompassCalPollMs = 50;  // 20 Hz durante calibração da bússola
+constexpr uint32_t kCompassPollMs = 100;    // 10 Hz com TFT aceso / monitor de eixos
+constexpr uint32_t kIdleWakeMs = 5000;      // sono com TFT apagado (acorda por WoM ou a cada 5 s p/ BME280)
 constexpr uint32_t kWakeCooldownMs = 1000;  // evita flood de uiWakeScreen em movimento contínuo
 constexpr uint32_t kCalDurationMs = 20000;  // 20 s girando em 8
 constexpr uint8_t kWomThreshold = 15;       // ~60 mg (4 mg/LSB); ajustar no hardware
-constexpr uint8_t kMaxReadErrors = 15;      // 300 ms de falhas seguidas no I2C → aborta amostragem
+constexpr uint8_t kMaxReadErrors = 15;      // falhas seguidas no I2C → marca IMU ausente
 
 TaskHandle_t gImuTask = nullptr;
 ICM_20948_I2C gIcm;
@@ -75,9 +74,9 @@ bool tryInitIcm(bool ad0Val, uint8_t addr) {
   gIcm.sleep(false);
   gIcm.lowPower(false);
 
-  // Acelerômetro ±8 g (mede impactos > 3 g sem saturar em 4 g).
+  // Acelerômetro ±4 g (boa resolução para compensação de inclinação da bússola).
   ICM_20948_fss_t fss{};
-  fss.a = gpm8;
+  fss.a = gpm4;
   fss.g = dps250;
   gIcm.setFullScale(ICM_20948_Internal_Acc, fss);
 
@@ -238,7 +237,7 @@ void imuTask(void*) {
   }
 
   setImuStatus(true, gIcmAddr, gMagOk);
-  LOGI("IMU: ICM-20948 pronto em 0x%02X (±8g, INT GPIO %d, mag=%s)", gIcmAddr, PIN_IMU_INT,
+  LOGI("IMU: ICM-20948 pronto em 0x%02X (±4g, INT GPIO %d, mag=%s)", gIcmAddr, PIN_IMU_INT,
        gMagOk ? "ok" : "ERRO");
 
   i2cLock();
@@ -247,11 +246,9 @@ void imuTask(void*) {
   gMotionIrq.store(false, std::memory_order_relaxed);
   (void)ulTaskNotifyTake(pdTRUE, 0);
 
-  FallDetector detector;
   bool hasWoken = false;
   uint32_t lastWake = 0;
   uint8_t consecErrors = 0;
-  uint32_t lastCompassRead = 0;
 
   for (;;) {
     const uint32_t now = millis();
@@ -270,50 +267,13 @@ void imuTask(void*) {
         lastWake = now;
         hasWoken = true;
       }
-      detector.onMotionWake(now);
     }
 
     stateLock();
-    const bool needCompass = gMagOk && (state().tftOn || gCalActive);
+    const bool calActive = gCalActive;
+    const bool needCompass = gMagOk && (state().tftOn || calActive);
     const bool needMonitor = gMonitorActive;
     stateUnlock();
-
-    if (detector.wantsSampling()) {
-      float ax = 0, ay = 0, az = 0, gx = 0, gy = 0, gz = 0, mx = 0, my = 0, mz = 0;
-      bool hasMag = false;
-      if (!readIcm(ax, ay, az, gx, gy, gz, mx, my, mz, hasMag)) {
-        if (++consecErrors >= kMaxReadErrors) {
-          LOGE("IMU: falha consecutiva de leitura I2C, abortando amostragem");
-          setImuStatus(false, gIcmAddr, false);
-          detector.reset();
-        }
-        vTaskDelay(pdMS_TO_TICKS(kFallSampleMs));
-        continue;
-      }
-      if (consecErrors > 0) {
-        consecErrors = 0;
-        setImuStatus(true, gIcmAddr, gMagOk);
-      }
-
-      const uint32_t tNow = millis();
-      const FallEvent ev = detector.update(ax, ay, az, tNow);
-      if (ev == FallEvent::SosCountdown) {
-        LOGW("IMU: queda detectada, iniciando contagem SOS");
-        uiRequestSosCountdown();
-      }
-      if (hasMag && ((needCompass || needMonitor) && (tNow - lastCompassRead >= kCompassPollMs))) {
-        processCompassSample(ax, ay, az, mx, my, mz, tNow);
-        lastCompassRead = tNow;
-      }
-
-      if (!detector.wantsSampling()) {
-        i2cLock();
-        gIcm.clearInterrupts();
-        i2cUnlock();
-      }
-      vTaskDelay(pdMS_TO_TICKS(kFallSampleMs));
-      continue;
-    }
 
     if (needCompass || needMonitor) {
       float ax = 0, ay = 0, az = 0, gx = 0, gy = 0, gz = 0, mx = 0, my = 0, mz = 0;
@@ -327,11 +287,12 @@ void imuTask(void*) {
       } else if (++consecErrors >= kMaxReadErrors) {
         setImuStatus(false, gIcmAddr, false);
       }
-      (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(kCompassPollMs));
+      const uint32_t waitMs = calActive ? kCompassCalPollMs : kCompassPollMs;
+      (void)ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(waitMs));
       continue;
     }
 
-    // TFT apagado e sem suspeita de queda: dorme aguardando INT no GPIO 7.
+    // TFT apagado e sem calibração/monitor: dorme aguardando INT no GPIO 7 (ou 5 s p/ BME280).
     i2cLock();
     gIcm.clearInterrupts();
     i2cUnlock();
