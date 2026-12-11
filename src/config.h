@@ -17,6 +17,9 @@
 #ifndef TFT_HAS_BL
 #define TFT_HAS_BL    0       // 0 = sem pino BL (usa DISPOFF/SLPIN); 1 = PWM no GPIO 14
 #endif
+#ifndef TFT_ROTATION
+#define TFT_ROTATION  0       // 0 = retrato (240x320); 2 = retrato invertido (180 graus)
+#endif
 #if TFT_HAS_BL
 #define PIN_TFT_BL    14
 #endif

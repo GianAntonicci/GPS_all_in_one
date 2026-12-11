@@ -1,5 +1,5 @@
 #pragma once
-// Desenho das telas no quadro (sprite 320x240). Só desenha: as decisões ficam em ui.cpp/ui_logic.
+// Desenho das telas no quadro (sprite SCREEN_W x SCREEN_H, retrato 240x320). Só desenha: as decisões ficam em ui.cpp/ui_logic.
 #include <TFT_eSPI.h>
 #include <cstdint>
 #include "keyboard.h"
