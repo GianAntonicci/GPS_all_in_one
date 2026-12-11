@@ -218,9 +218,6 @@ void consolePrintEvent(const RadioEvt& e) {
           Serial.printf("[RX] POS de %s: %.5f, %.5f alt %ld bat %u%%%s\n", p.id, p.lat, p.lon,
                         (long)p.alt, p.bat, rssi);
           break;
-        case PktType::SOS:
-          Serial.printf("[RX] SOS de %s: %.5f, %.5f bat %u%%%s\n", p.id, p.lat, p.lon, p.bat, rssi);
-          break;
         default: Serial.printf("[RX] %s de %s%s\n", protoTypeName(p.type), p.id, rssi); break;
       }
       break;

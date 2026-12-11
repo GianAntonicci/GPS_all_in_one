@@ -1,4 +1,5 @@
 #include <unity.h>
+#include <cstdio>
 #include "../link_harness.h"
 
 void setUp() {}
@@ -166,6 +167,20 @@ void test_invalid_frame_ignored() {
   TEST_ASSERT_EQUAL(0, sa.rx.size());
   TEST_ASSERT_EQUAL(0, sa.sent.size());
   TEST_ASSERT_FALSE(a.hasPeer());
+  TEST_ASSERT_EQUAL(1, sa.unknownFrames.size());
+}
+
+void test_unknown_legacy_sos_frame_ignored_and_reported() {
+  FakeSink sa;
+  Link a(sa, "A1", 0, rand0);
+  const char* body = "SOS,B2,1,-23.55052,-46.63331,80";
+  char raw[FRAME_MAX];
+  snprintf(raw, sizeof raw, "$%s*%02X\n", body, protoChecksum(body, strlen(body)));
+  a.onFrame(frameFromRaw(raw), 100);
+  TEST_ASSERT_EQUAL(0, sa.rx.size());
+  TEST_ASSERT_EQUAL(0, sa.sent.size());
+  TEST_ASSERT_FALSE(a.hasPeer());
+  TEST_ASSERT_EQUAL(1, sa.unknownFrames.size());
 }
 
 int main(int, char**) {
@@ -183,5 +198,6 @@ int main(int, char**) {
   RUN_TEST(test_jitter_applied);
   RUN_TEST(test_peer_rx_time_tracked);
   RUN_TEST(test_invalid_frame_ignored);
+  RUN_TEST(test_unknown_legacy_sos_frame_ignored_and_reported);
   return UNITY_END();
 }

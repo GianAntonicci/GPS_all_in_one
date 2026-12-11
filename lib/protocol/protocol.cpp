@@ -13,9 +13,10 @@ struct TypeName {
 };
 
 const TypeName kTypes[] = {
-    {PktType::MSG, "MSG"},   {PktType::POS, "POS"},   {PktType::PING, "PING"},
-    {PktType::ACK, "ACK"},   {PktType::SOS, "SOS"},   {PktType::SEEN, "SEEN"},
-    {PktType::SOSOFF, "SOSOFF"},
+    {PktType::MSG, "MSG"},
+    {PktType::POS, "POS"},
+    {PktType::PING, "PING"},
+    {PktType::ACK, "ACK"},
 };
 
 bool isAlnum(char c) {
@@ -91,8 +92,7 @@ const char* protoTypeName(PktType t) {
 }
 
 bool protoNeedsAck(PktType t) {
-  return t == PktType::MSG || t == PktType::PING || t == PktType::SOS || t == PktType::SEEN ||
-         t == PktType::SOSOFF;
+  return t == PktType::MSG || t == PktType::PING;
 }
 
 size_t protoEncode(const Packet& p, char* out, size_t cap) {
@@ -115,15 +115,9 @@ size_t protoEncode(const Packet& p, char* out, size_t cap) {
       }
       break;
     case PktType::ACK:
-    case PktType::SEEN:
       n = snprintf(body, sizeof body, "%s,%s,%u,%u", tn, p.id, p.seq, p.ackSeq);
       break;
-    case PktType::SOS:
-      n = snprintf(body, sizeof body, "%s,%s,%u,%.5f,%.5f,%u", tn, p.id, p.seq, p.lat, p.lon,
-                   p.bat);
-      break;
     case PktType::PING:
-    case PktType::SOSOFF:
       n = snprintf(body, sizeof body, "%s,%s,%u", tn, p.id, p.seq);
       break;
     default:
@@ -224,24 +218,13 @@ bool protoDecode(const char* line, size_t len, Packet& out) {
       }
       break;
     }
-    case PktType::ACK:
-    case PktType::SEEN: {
+    case PktType::ACK: {
       if (nf != 4) return false;
       if (!parseLong(fb[3], fe[3], 0, 255, v)) return false;
       r.ackSeq = (uint8_t)v;
       break;
     }
-    case PktType::SOS: {
-      if (nf != 6) return false;
-      long bat;
-      if (!parseDouble(fb[3], fe[3], -90, 90, r.lat)) return false;
-      if (!parseDouble(fb[4], fe[4], -180, 180, r.lon)) return false;
-      if (!parseLong(fb[5], fe[5], 0, 100, bat)) return false;
-      r.bat = (uint8_t)bat;
-      break;
-    }
     case PktType::PING:
-    case PktType::SOSOFF:
       if (nf != 3) return false;
       break;
   }
