@@ -659,6 +659,4 @@ void uiStart(Settings& s) {
   xTaskCreatePinnedToCore(uiTask, "ui", 8192, nullptr, 2, nullptr, 1);
 }
 
-void uiRequestSosCountdown() {}
-
 void uiWakeScreen() { gWakeRequest.store(true); }

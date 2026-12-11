@@ -6,7 +6,6 @@
 #include "imu.h"
 #include "radio_task.h"
 #include "state.h"
-#include "ui.h"
 
 namespace {
 
@@ -114,16 +113,8 @@ void handleLine(char* line) {
     c.lon = lon;
     c.bat = 100;
     send(c);
-  } else if (strcmp(line, "sos") == 0) {
-    // removido na Etapa 5
   } else if (strcmp(line, "gps") == 0) {
     printGps();
-  } else if (sscanf(line, "sos %lf %lf", &lat, &lon) == 2) {
-    // removido na Etapa 5
-  } else if (strcmp(line, "cancel") == 0) {
-    // removido na Etapa 5
-  } else if (strcmp(line, "vi") == 0) {
-    // removido na Etapa 5
   } else if (strcmp(line, "status") == 0) {
     printStatus();
   } else if (strcmp(line, "sensors") == 0) {
@@ -141,11 +132,8 @@ void handleLine(char* line) {
       Serial.printf("[IMU] Monitor de eixos (mount=%s). Tela p/ cima -> az~+1g; topo p/ baixo -> ax~-1g. Enter para parar.\n",
                     imuMountName(s.imuMount));
     }
-  } else if (strcmp(line, "fall") == 0) {
-    Serial.println("[IMU] simulando queda (contagem SOS)");
-    uiRequestSosCountdown();
   } else if (*line) {
-    Serial.println("Comandos: ping | msg <texto> | pos <lat> <lon> | sos [<lat> <lon>] | cancel | vi | gps | sensors | imu axes | fall | status");
+    Serial.println("Comandos: ping | msg <texto> | pos <lat> <lon> | gps | sensors | imu axes | status");
   }
 }
 
